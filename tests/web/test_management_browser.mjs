@@ -54,6 +54,20 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
   const script = await page.send("Page.addScriptToEvaluateOnNewDocument", { source });
   await page.send("Page.reload", { ignoreCache: true });
   await page.wait("document.querySelector('#management-description')?.dataset.state==='clean'");
+  await check("Section defaults are drafts until saved and can be discarded", async () => {
+    await run(() => document.querySelector("#management-description [data-defaults]").click());
+    await page.wait("document.querySelector('#management-description').dataset.state==='dirty'");
+    assert.equal(
+      await run(() => document.querySelector("#management-description-description").value),
+      ""
+    );
+    await run(() => document.querySelector("#management-description [data-cancel]").click());
+    assert.equal(
+      await run(() => document.querySelector("#management-description-description").value),
+      "Recovery console"
+    );
+    assert.equal(await run(() => window.__managementTest.posts.length), 0);
+  });
   await check("Settings: grouped save/readback and GPIO conflicts", async () => {
     await run(() => {
       const f = document.querySelector("#management-description");

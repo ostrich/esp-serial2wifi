@@ -448,6 +448,34 @@ export function mountNetwork(container, api, notice) {
       updateTabs();
       showConnection();
     });
+    if (kind === "identity")
+      draft.addDefaults(async () => {
+        const { identity, services } = (await api.request("/api/v1/defaults")).settings;
+        return {
+          hostname: identity.hostname,
+          mdns: services.mdns_enable,
+          mdns_name: services.mdns_name
+        };
+      });
+    else if (kind === "station")
+      draft.addDefaults(
+        () => ({
+          ...draft.baseline,
+          dhcp: true,
+          bssid: "",
+          address: "",
+          mask: "",
+          gateway: "",
+          dns1: "",
+          dns2: ""
+        }),
+        "Reset IP & BSSID"
+      );
+    else
+      draft.addDefaults(
+        () => ({ ...draft.baseline, address: "192.168.4.1", channel: 1, hidden: false }),
+        "Reset IP, channel & visibility"
+      );
     forms.push(draft);
     draft.load();
     return draft;

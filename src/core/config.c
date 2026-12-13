@@ -37,6 +37,16 @@ static void ICACHE_FLASH_ATTR configDefaults(FlashConfig *config) {
   config->uart_format_version = 1;
 }
 
+void ICACHE_FLASH_ATTR configFactoryDefaults(FlashConfig *config) {
+  configDefaults(config);
+#ifdef CHIP_IN_HOSTNAME
+  os_snprintf(config->hostname, sizeof(config->hostname), "esp-serial2wifi-%06x",
+              system_get_chip_id() & 0xffffff);
+#endif
+  os_memcpy(&config->mqtt_clientid, &config->hostname, os_strlen(config->hostname));
+  os_memcpy(&config->mqtt_status_topic, &config->hostname, os_strlen(config->hostname));
+}
+
 typedef union {
   FlashConfig fc;
   uint8_t block[1024];
@@ -116,14 +126,7 @@ bool ICACHE_FLASH_ATTR configRestore(void) {
   flash_pri = selectPrimary(&ff0, &ff1);
   // if neither is OK, we revert to defaults
   if (flash_pri < 0) {
-    configDefaults(&flashConfig);
-#ifdef CHIP_IN_HOSTNAME
-    os_snprintf(flashConfig.hostname, sizeof(flashConfig.hostname), "esp-serial2wifi-%06x",
-                system_get_chip_id() & 0xffffff);
-#endif
-    os_memcpy(&flashConfig.mqtt_clientid, &flashConfig.hostname, os_strlen(flashConfig.hostname));
-    os_memcpy(&flashConfig.mqtt_status_topic, &flashConfig.hostname,
-              os_strlen(flashConfig.hostname));
+    configFactoryDefaults(&flashConfig);
     flash_pri = 0;
     return false;
   }

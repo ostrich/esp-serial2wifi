@@ -43,6 +43,7 @@ void syslog_init(char *host){(void)host;}
 uint8_t wifi_get_opmode(void){return 2;}
 int8_t wifi_station_get_rssi(void){return 31;}
 uint32_t system_get_free_heap_size(void){return 12000;}
+void configFactoryDefaults(FlashConfig *cfg){memset(cfg,0,sizeof *cfg);strcpy(cfg->hostname,"factory");cfg->reset_pin=-1;}
 bool configSave(void){writes++;flashConfig.seq++;return !failSave;}
 int serbridgeInMCUFlashing(void){return 0;}
 bool serialInputPending(void){return busy;}
@@ -77,6 +78,7 @@ int main(void){
  strcpy(flashConfig.hostname,"original");flashConfig.mdns_enable=true;strcpy(flashConfig.mdns_servername,"original-mdns");strcpy(flashConfig.mqtt_password,"SAVED-SECRET");
  assert(request("settings",NULL)==200&&!strstr(output,"SAVED-SECRET")&&strstr(output,"\"restart_required\":false"));
  needsRestart=true;assert(request("settings",NULL)==200&&strstr(output,"\"restart_required\":true"));needsRestart=false;
+ used=0;apiDefaults(&conn);assert(code==200&&strstr(output,"\"hostname\":\"factory\"")&&strstr(output,"\"reset\":-1")&&strstr(output,"\"integrations\":")&&!strstr(output,"original")&&!writes);
  assert(request("integrations",NULL)==200&&!strstr(output,"SAVED-SECRET"));
  revision="0";assert(request("description","description=Recovery%20console")==200&&writes==1&&!pending);
  assert(!strcmp(flashConfig.hostname,"original")&&!strcmp(flashConfig.sys_descr,"Recovery console")&&flashConfig.mdns_enable&&!strcmp(flashConfig.mdns_servername,"original-mdns"));

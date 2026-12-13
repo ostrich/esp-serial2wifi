@@ -144,79 +144,79 @@ static void ICACHE_FLASH_ATTR schedule(unsigned effects) {
   os_timer_setfn(&applyTimer, apply, NULL);
   os_timer_arm(&applyTimer, 500, 0);
 }
-static void ICACHE_FLASH_ATTR settings(ApiJson *j, const void *unused) {
-  (void)unused;
+static void ICACHE_FLASH_ATTR settings(ApiJson *j, const void *data) {
+  const FlashConfig *cfg = data ? data : &flashConfig;
   RAW(j, "{\"schema\":1,\"sequence\":");
-  apiJsonUnsigned(j, flashConfig.seq);
+  apiJsonUnsigned(j, cfg->seq);
   RAW(j, ",\"restart_required\":");
-  apiJsonBool(j, networkRestartRequired());
+  apiJsonBool(j, !data && networkRestartRequired());
   RAW(j, ",\"pending_apply\":");
-  apiJsonBool(j, pending != 0);
-  TEXT(j, ",\"identity\":{\"hostname\":", flashConfig.hostname);
-  TEXT(j, ",\"description\":", flashConfig.sys_descr);
+  apiJsonBool(j, !data && pending != 0);
+  TEXT(j, ",\"identity\":{\"hostname\":", cfg->hostname);
+  TEXT(j, ",\"description\":", cfg->sys_descr);
   RAW(j, "},\"pins\":{\"reset\":");
-  apiJsonSigned(j, flashConfig.reset_pin);
+  apiJsonSigned(j, cfg->reset_pin);
   RAW(j, ",\"isp\":");
-  apiJsonSigned(j, flashConfig.isp_pin);
+  apiJsonSigned(j, cfg->isp_pin);
   RAW(j, ",\"conn\":");
-  apiJsonSigned(j, flashConfig.conn_led_pin);
+  apiJsonSigned(j, cfg->conn_led_pin);
   RAW(j, ",\"ser\":");
-  apiJsonSigned(j, flashConfig.ser_led_pin);
+  apiJsonSigned(j, cfg->ser_led_pin);
   RAW(j, ",\"swap\":");
-  apiJsonBool(j, flashConfig.swap_uart);
+  apiJsonBool(j, cfg->swap_uart);
   RAW(j, ",\"rx_pullup\":");
-  apiJsonBool(j, flashConfig.rx_pullup);
-  TEXT(j, "},\"services\":{\"sntp_server\":", flashConfig.sntp_server);
+  apiJsonBool(j, cfg->rx_pullup);
+  TEXT(j, "},\"services\":{\"sntp_server\":", cfg->sntp_server);
   RAW(j, ",\"timezone_offset\":");
-  apiJsonSigned(j, flashConfig.timezone_offset);
+  apiJsonSigned(j, cfg->timezone_offset);
   RAW(j, ",\"mdns_enable\":");
-  apiJsonBool(j, flashConfig.mdns_enable);
-  TEXT(j, ",\"mdns_name\":", flashConfig.mdns_servername);
+  apiJsonBool(j, cfg->mdns_enable);
+  TEXT(j, ",\"mdns_name\":", cfg->mdns_servername);
   RAW(j, ",\"syslog\":");
 #ifdef SYSLOG
-  TEXT(j, "{\"host\":", flashConfig.syslog_host);
+  TEXT(j, "{\"host\":", cfg->syslog_host);
   RAW(j, ",\"min_heap\":");
-  apiJsonUnsigned(j, flashConfig.syslog_minheap);
+  apiJsonUnsigned(j, cfg->syslog_minheap);
   RAW(j, ",\"filter\":");
-  apiJsonUnsigned(j, flashConfig.syslog_filter);
+  apiJsonUnsigned(j, cfg->syslog_filter);
   RAW(j, ",\"show_tick\":");
-  apiJsonBool(j, flashConfig.syslog_showtick);
+  apiJsonBool(j, cfg->syslog_showtick);
   RAW(j, ",\"show_date\":");
-  apiJsonBool(j, flashConfig.syslog_showdate);
+  apiJsonBool(j, cfg->syslog_showdate);
   RAW(j, "}");
 #else
   RAW(j, "null");
 #endif
   RAW(j, "}}");
 }
-static void ICACHE_FLASH_ATTR integrations(ApiJson *j, const void *unused) {
-  (void)unused;
+static void ICACHE_FLASH_ATTR integrations(ApiJson *j, const void *data) {
+  const FlashConfig *cfg = data ? data : &flashConfig;
   RAW(j, "{\"schema\":1,\"sequence\":");
-  apiJsonUnsigned(j, flashConfig.seq);
+  apiJsonUnsigned(j, cfg->seq);
   RAW(j, ",\"pending_apply\":");
-  apiJsonBool(j, pending != 0);
+  apiJsonBool(j, !data && pending != 0);
   RAW(j, ",\"slip\":{\"enabled\":");
-  apiJsonBool(j, flashConfig.slip_enable);
+  apiJsonBool(j, cfg->slip_enable);
   RAW(j, "},\"mqtt\":");
 #ifdef MQTT
   RAW(j, "{\"enabled\":");
-  apiJsonBool(j, flashConfig.mqtt_enable);
-  TEXT(j, ",\"host\":", flashConfig.mqtt_host);
+  apiJsonBool(j, cfg->mqtt_enable);
+  TEXT(j, ",\"host\":", cfg->mqtt_host);
   RAW(j, ",\"port\":");
-  apiJsonUnsigned(j, flashConfig.mqtt_port);
-  TEXT(j, ",\"client_id\":", flashConfig.mqtt_clientid);
-  TEXT(j, ",\"username\":", flashConfig.mqtt_username);
+  apiJsonUnsigned(j, cfg->mqtt_port);
+  TEXT(j, ",\"client_id\":", cfg->mqtt_clientid);
+  TEXT(j, ",\"username\":", cfg->mqtt_username);
   RAW(j, ",\"password_configured\":");
-  apiJsonBool(j, flashConfig.mqtt_password[0] != 0);
+  apiJsonBool(j, cfg->mqtt_password[0] != 0);
   RAW(j, ",\"clean_session\":");
-  apiJsonBool(j, flashConfig.mqtt_clean_session);
+  apiJsonBool(j, cfg->mqtt_clean_session);
   RAW(j, ",\"timeout\":");
-  apiJsonUnsigned(j, flashConfig.mqtt_timeout);
+  apiJsonUnsigned(j, cfg->mqtt_timeout);
   RAW(j, ",\"keepalive\":");
-  apiJsonUnsigned(j, flashConfig.mqtt_keepalive);
+  apiJsonUnsigned(j, cfg->mqtt_keepalive);
   RAW(j, ",\"reporting\":{\"enabled\":");
-  apiJsonBool(j, flashConfig.mqtt_status_enable);
-  TEXT(j, ",\"topic\":", flashConfig.mqtt_status_topic);
+  apiJsonBool(j, cfg->mqtt_status_enable);
+  TEXT(j, ",\"topic\":", cfg->mqtt_status_topic);
   RAW(j, ",\"interval_seconds\":60,\"last_successful_publish_ms\":null,\"sample\":{\"rssi\":");
   int rssi = wifi_station_get_rssi();
   apiJsonSigned(j, rssi > 0 ? 0 : rssi);
@@ -227,6 +227,24 @@ static void ICACHE_FLASH_ATTR integrations(ApiJson *j, const void *unused) {
   RAW(j, "null");
 #endif
   RAW(j, "}");
+}
+static void ICACHE_FLASH_ATTR defaultsJson(ApiJson *j, const void *data) {
+  RAW(j, "{\"settings\":");
+  settings(j, data);
+  RAW(j, ",\"integrations\":");
+  integrations(j, data);
+  RAW(j, "}");
+}
+int ICACHE_FLASH_ATTR apiDefaults(HttpdConnData *c) {
+  if (!apiRead(c))
+    return HTTPD_CGI_DONE;
+  FlashConfig *defaults = os_malloc(sizeof(*defaults));
+  if (!defaults)
+    return apiError(c, 503, "SETTINGS_MEMORY", "Not enough memory to load defaults.");
+  configFactoryDefaults(defaults);
+  int result = apiResponse(c, 200, defaultsJson, defaults);
+  os_free(defaults);
+  return result;
 }
 int ICACHE_FLASH_ATTR apiSettings(HttpdConnData *c) {
   if (!apiRead(c))

@@ -23,6 +23,18 @@ class FixtureServer(http.server.ThreadingHTTPServer):
     def __init__(self, port=0, assets=None):
         self.fixtures = json.loads((ROOT / "tests/support/fixtures/custom-pages.json").read_text())
         self.fixtures.update(json.loads((ROOT / "tests/support/fixtures/api-v1.json").read_text()))
+        defaults = {
+            k: copy.deepcopy(self.fixtures["/api/v1/" + k]) for k in ("settings", "integrations")
+        }
+        defaults["settings"]["identity"].update(hostname="esp-serial2wifi-123456", description="")
+        defaults["integrations"]["mqtt"].update(
+            host="",
+            password_configured=False,
+            client_id="esp-serial2wifi-123456",
+            timeout=2,
+            keepalive=60,
+        )
+        self.fixtures["/api/v1/defaults"] = defaults
         self.assets = Path(assets).resolve() if assets else None
         self.scenarios = {}
         self.counts = {}

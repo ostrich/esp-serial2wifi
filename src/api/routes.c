@@ -55,6 +55,7 @@ HttpdBuiltInUrl builtInUrls[] = {
     {"/api/v1/pages/upload", apiPagesUpload, NULL},
     {"/api/v1/pages/clear", apiPagesClear, NULL},
     {"/api/v1/pages/*", apiPagesInfo, NULL},
+    {"/api/v1/defaults", apiDefaults, NULL},
     {"/api/v1/settings", apiSettings, NULL},
     {"/api/v1/integrations", apiIntegrations, NULL},
     {"/api/v1/diagnostics/uart-log", apiDiagnosticsLogMode, NULL},

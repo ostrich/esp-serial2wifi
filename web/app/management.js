@@ -571,6 +571,13 @@ export function mountManagement(container, api, notice, kind = "settings") {
         notice,
         describe: () => (group === "mqtt" ? "MQTT settings saved." : "Saved.")
       });
+      draft.addDefaults(async () => {
+        const defaults = await api.request("/api/v1/defaults", {
+          signal: lifetime.signal,
+          validate: (v) => validate(v?.[kind])
+        });
+        return managementDraft(group, defaults[kind]);
+      });
       forms.push(draft);
       draft.addEventListener("state", () => {
         for (const field of form.querySelectorAll("[aria-invalid=true]")) {

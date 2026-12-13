@@ -467,6 +467,54 @@ export class DraftForm extends EventTarget {
       else field.value = value;
     }
   }
+  preview(values) {
+    this.set(values);
+    this.form.dispatchEvent(new Event("input"));
+    for (const details of this.form.querySelectorAll("details")) details.open = true;
+    this.message.hidden = false;
+    this.message.textContent = this.dirty
+      ? "Review these changes, then save or discard them."
+      : "Already matches saved settings.";
+  }
+  addDefaults(read, label = "Restore defaults") {
+    const button = el("button", label, "quiet");
+    button.type = "button";
+    button.dataset.defaults = "";
+    this.cancelButton.after(button);
+    let loading = false;
+    const update = () => {
+      button.disabled =
+        loading || !this.baseline || this.busy || this.locked || this.state === "loading";
+    };
+    this.addEventListener("state", update);
+    update();
+    button.onclick = async () => {
+      if (
+        button.disabled ||
+        (this.dirty && !confirm("Replace unsaved changes in this section with defaults?"))
+      )
+        return;
+      const before = this.values(),
+        generation = this.generation;
+      loading = true;
+      update();
+      try {
+        const values = await read();
+        if (
+          !this.destroyed &&
+          !this.locked &&
+          generation === this.generation &&
+          equal(before, this.values())
+        )
+          this.preview(values);
+      } catch {
+        this.message.textContent = "Couldn’t load defaults. Try again.";
+      } finally {
+        loading = false;
+        update();
+      }
+    };
+  }
   /* Update a baseline only after an adapter has verified authoritative metadata.
    * Inputs, including a failed transaction's secret draft, stay untouched. */
   rebase(values) {

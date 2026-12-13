@@ -47,6 +47,7 @@ typedef struct {
 } FlashConfig;
 extern FlashConfig flashConfig;
 
+void configFactoryDefaults(FlashConfig *config);
 bool configSave(void);
 bool configRestore(void);
 void configWipe(void);

@@ -599,6 +599,7 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
     notice,
     describe: () => "UART settings saved."
   });
+  draft.addDefaults(() => ({ baud: 115200, data_bits: 8, parity: "N", stop_bits: 1 }));
   async function refresh() {
     if (destroyed) return;
     if (loading) return loading;
