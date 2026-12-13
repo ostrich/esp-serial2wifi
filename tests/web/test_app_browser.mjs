@@ -643,6 +643,10 @@ try {
             }
           });
         const saved = await exportCurrent();
+        for (const key of ["ip", "ap_ip", "mac"]) assert(!(key in saved.wifi));
+        await run(() => document.querySelector("#diagnostics-addresses").click());
+        const full = await exportCurrent();
+        for (const key of ["ip", "ap_ip", "mac"]) assert.equal(full.wifi[key], value.wifi[key]);
         assert.equal(saved.serial.errors.uart_frames, 3);
         assert.equal(saved.serial.error_observation.changes.uart_frames, 0);
         assert.equal(saved.serial.error_observation.stale, false);

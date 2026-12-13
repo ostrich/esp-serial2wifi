@@ -708,7 +708,12 @@ export function mountManagement(container, api, notice, kind = "settings") {
     }
   };
 }
-export function redactedDiagnostics(status, capabilities, report = serialErrorSummary(status)) {
+export function redactedDiagnostics(
+  status,
+  capabilities,
+  report = serialErrorSummary(status),
+  includeAddresses = false
+) {
   const pick = (source, keys) =>
     Object.fromEntries(keys.filter((k) => source && k in source).map((k) => [k, source[k]]));
   const result = {
@@ -726,9 +731,7 @@ export function redactedDiagnostics(status, capabilities, report = serialErrorSu
       "mode",
       "state",
       "reason",
-      "ip",
-      "ap_ip",
-      "mac",
+      ...(includeAddresses ? ["ip", "ap_ip", "mac"] : []),
       "rssi_dbm",
       "channel"
     ]),
@@ -812,7 +815,12 @@ function mountDiagnostics(container, api, notice) {
     errorFields
   );
   const exportActions = el("div", "", "form-actions management-toolbar");
-  exportActions.append(exportButton);
+  const addresses = el("input"),
+    label = el("label");
+  addresses.type = "checkbox";
+  addresses.id = "diagnostics-addresses";
+  label.append(addresses, " Include IP and MAC addresses");
+  exportActions.append(exportButton, label);
   const logHeading = el("h2", "Device debug log");
   logHeading.id = "diagnostics-log-heading";
   const logActions = el("div", "", "form-actions management-toolbar");
@@ -939,7 +947,11 @@ function mountDiagnostics(container, api, notice) {
   exportButton.addEventListener("click", () => {
     if (snapshot)
       download(
-        JSON.stringify(redactedDiagnostics(snapshot, caps, serialReport || undefined), null, 2),
+        JSON.stringify(
+          redactedDiagnostics(snapshot, caps, serialReport || undefined, addresses.checked),
+          null,
+          2
+        ),
         "esp-serial2wifi-diagnostics.json",
         "application/json"
       );
