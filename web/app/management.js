@@ -356,6 +356,7 @@ export function mountManagement(container, api, notice, kind = "settings") {
     }
   }
   function render(c) {
+    let revision = c.sequence;
     forms.forEach((f) => f.destroy());
     forms.length = 0;
     body.replaceChildren();
@@ -548,12 +549,14 @@ export function mountManagement(container, api, notice, kind = "settings") {
           )
             throw new Error("Pin change cancelled");
           const saved = await api.request(path + "/" + group, {
+            revision,
             method: "POST",
             body: new URLSearchParams(v),
             signal,
             retries: 0,
             validate
           });
+          revision = saved.sequence;
           return { sequence: saved.sequence };
         },
         verify: (values, saved, receipt) =>

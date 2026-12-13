@@ -20,5 +20,6 @@ int apiErrorFlash(HttpdConnData *, int, const void *, size_t, const void *, size
 bool apiFormFields(HttpdConnData *, ApiField *, unsigned count, unsigned required);
 bool apiForm(HttpdConnData *, ApiField *, unsigned);
 bool apiWrite(HttpdConnData *);
+bool apiRevision(HttpdConnData *, uint32_t);
 bool apiRead(HttpdConnData *);
 #endif

@@ -375,7 +375,7 @@ export function mountNetwork(container, api, notice) {
             toggle.setAttribute("aria-pressed", "false");
           }
           reconnect(values, kind);
-          const receipt = await transaction.run(kind, values, signal);
+          const receipt = await transaction.run(kind, values, signal, config.sequence);
           saved = transaction.latest;
           return receipt;
         } catch (error) {

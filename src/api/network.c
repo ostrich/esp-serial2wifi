@@ -12,9 +12,12 @@
 // Comparing the names also clears the reminder when a change is undone.
 static char bootHost[32], bootService[32];
 static uint8_t bootMDNS;
+// SDK Wi-Fi writes do not always touch flashConfig.seq.
+static uint32_t networkSequence;
 void ICACHE_FLASH_ATTR networkRememberIdentity(void) {
   os_memcpy(bootHost, flashConfig.hostname, sizeof bootHost);
   os_memcpy(bootService, flashConfig.mdns_servername, sizeof bootService);
+  networkSequence = os_random();
   bootMDNS = flashConfig.mdns_enable;
 }
 bool ICACHE_FLASH_ATTR networkRestartRequired(void) {
@@ -92,6 +95,8 @@ static void ICACHE_FLASH_ATTR formatConfig(ApiJson *j, const void *data) {
   const ReadConfig *c = data;
   apiJsonLiteral(j, "{\"schema\":1,\"operation\":");
   receipt(j, NULL);
+  apiJsonLiteral(j, ",\"sequence\":");
+  apiJsonUnsigned(j, networkSequence);
   apiJsonLiteral(j, ",\"restart_required\":");
   apiJsonBool(j, networkRestartRequired());
   apiJsonLiteral(j, ",\"mode\":");
@@ -185,6 +190,7 @@ static bool ICACHE_FLASH_ATTR applyIP(void) {
   return true;
 }
 static void ICACHE_FLASH_ATTR finishChange(bool okay) {
+  networkSequence++;
   change.state = okay ? OP_APPLIED : OP_FAILED;
   if (okay)
     change.error = NULL;
@@ -340,7 +346,7 @@ static bool ICACHE_FLASH_ATTR available(HttpdConnData *conn) {
              "A network operation is still in progress. Check its result before retrying.");
     return false;
   }
-  return true;
+  return apiRevision(conn, networkSequence);
 }
 static bool ICACHE_FLASH_ATTR password(char out[64], const char *action, const char *value,
                                        bool protected, bool same) {

@@ -169,7 +169,9 @@ close:
 }
 static void ICACHE_FLASH_ATTR serialFormat(ApiJson *j, const void *unused) {
   (void)unused;
-  apiJsonLiteral(j, "{\"schema\":1,\"baud\":");
+  apiJsonLiteral(j, "{\"schema\":1,\"sequence\":");
+  apiJsonUnsigned(j, flashConfig.seq);
+  apiJsonLiteral(j, ",\"baud\":");
   apiJsonUnsigned(j, flashConfig.baud_rate);
   apiJsonLiteral(j, ",\"data_bits\":");
   apiJsonUnsigned(j, flashConfig.data_bits + 5);
@@ -242,7 +244,7 @@ int ICACHE_FLASH_ATTR apiSerialUART(HttpdConnData *conn) {
                        {"data_bits", bits, sizeof bits, 0},
                        {"parity", parity, sizeof parity, 0},
                        {"stop_bits", stop, sizeof stop, 0}};
-  if (!apiForm(conn, fields, 4) || !idle(conn, false))
+  if (!apiForm(conn, fields, 4) || !idle(conn, false) || !apiRevision(conn, flashConfig.seq))
     return HTTPD_CGI_DONE;
   uint32_t rate;
   const char *p = baud;

@@ -79,6 +79,7 @@
   },
   "/api/v1/network": {
     "schema": 1,
+    "sequence": 17,
     "operation": {
       "id": 0,
       "state": "idle",
@@ -114,6 +115,7 @@
   },
   "/api/v1/serial": {
     "schema": 1,
+    "sequence": 22,
     "baud": 115200,
     "data_bits": 8,
     "parity": "N",

@@ -204,7 +204,11 @@ policy has a 200 ms minimum and 60 s maximum; programming traffic is handled
 separately.
 
 Versioned API writes use POST and `X-Serial2WiFi-Request: 1`, with endpoint-specific
-body validation. The header is a request guard, not authentication. HTTP and
+body validation. The browser also sends the decimal `X-Settings-Revision` value
+from the last `sequence` it loaded or saved for Settings, Integrations, UART and
+Network. A mismatch returns HTTP 412 before writing. Network has its own sequence
+because SDK Wi-Fi changes can bypass the flash configuration. Older clients that
+omit the revision retain unconditional writes. Neither header authenticates users. HTTP and
 serial access have no authentication or TLS. Configured passwords are redacted
 from API reads. Custom pages and MCU callbacks are trusted application code.
 Original upstream management endpoints and configuration migrations are not

@@ -7,6 +7,7 @@ export function validSerial(v) {
   return (
     object(v) &&
     v.schema === 1 &&
+    (v.sequence === undefined || integer(v.sequence)) &&
     Number.isInteger(v.baud) &&
     v.baud >= 300 &&
     v.baud <= 1000000 &&

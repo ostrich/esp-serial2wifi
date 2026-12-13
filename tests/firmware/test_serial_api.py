@@ -53,7 +53,8 @@ int httpdSend(HttpdConnData *c,const char *p,int n){(void)c;if(failSend)return 0
 void noCacheHeaders(HttpdConnData *c,int value){(void)c;code=value;}
 void httpdHeader(HttpdConnData *c,const char *a,const char *b){(void)c;(void)a;(void)b;}
 void httpdEndHeaders(HttpdConnData *c){(void)c;}
-int httpdGetHeader(HttpdConnData *c,char *key,char *out,int n){(void)c;snprintf(out,n,"%s",!strcmp(key,"Content-Type")?type:guard);return strlen(out);}
+static const char *revision;
+int httpdGetHeader(HttpdConnData *c,char *key,char *out,int n){(void)c;if(!strcmp(key,"X-Settings-Revision")){if(!revision)return 0;snprintf(out,n,"%s",revision);return 1;}snprintf(out,n,"%s",!strcmp(key,"Content-Type")?type:guard);return strlen(out);}
 int espconn_disconnect(struct espconn *c){(void)c;assert(failSend);disconnects++;return 0;}
 bool configSave(void){writes++;return !failSave;}
 void uart0_config(uint8_t b,uint8_t p,uint8_t s){assert(b==flashConfig.data_bits&&p==flashConfig.parity&&s==flashConfig.stop_bits);formats++;}
@@ -124,6 +125,7 @@ int main(void){
  const char *valid="baud=9600&data_bits=5&parity=O&stop_bits=2";
  assert(request(apiSerialUART,"baud=9600x&data_bits=5&parity=O&stop_bits=2")==422&&!writes&&!formats);
  assert(request(apiSerialUART,"baud=9600&data_bits=5&parity=X&stop_bits=2")==422&&!writes);
+ revision="1";assert(request(apiSerialUART,valid)==412&&!writes&&!formats);revision=NULL;
  failSave=true;assert(request(apiSerialUART,valid)==503&&flashConfig.baud_rate==115200&&flashConfig.data_bits==EIGHT_BITS&&!formats);
  failSave=false;assert(request(apiSerialUART,valid)==200&&flashConfig.baud_rate==9600&&flashConfig.data_bits==FIVE_BITS&&flashConfig.parity==ODD_BITS&&flashConfig.stop_bits==TWO_STOP_BIT&&formats==2);
  printf("uart\t%s\n",output);

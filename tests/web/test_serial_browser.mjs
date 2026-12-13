@@ -203,13 +203,17 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
           if (s.holdSend) await new Promise((resolve) => (s.releaseSend = resolve));
           return response({ schema: 1, accepted_bytes: v.hex.length / 2 });
         }
-        if (path.endsWith("/uart"))
+        if (path.endsWith("/uart")) {
+          if (o.headers["X-Settings-Revision"] !== String(s.config.sequence))
+            return response({}, 412);
           Object.assign(s.config, {
+            sequence: s.config.sequence + 1,
             baud: Number(v.baud),
             data_bits: Number(v.data_bits),
             parity: v.parity,
             stop_bits: v.stop_bits
           });
+        }
         if (path.endsWith("/clear")) {
           s.epoch++;
           s.end = 0;

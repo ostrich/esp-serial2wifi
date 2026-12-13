@@ -35,7 +35,8 @@ int httpdSend(HttpdConnData *c,const char *v,int n){(void)c;if(n<0)n=strlen(v);a
 void noCacheHeaders(HttpdConnData *c,int value){(void)c;code=value;}
 void httpdHeader(HttpdConnData *c,const char *a,const char *b){(void)c;(void)a;(void)b;}
 void httpdEndHeaders(HttpdConnData *c){(void)c;}
-int httpdGetHeader(HttpdConnData *c,char *key,char *out,int n){(void)c;snprintf(out,n,"%s",!strcmp(key,"Content-Type")?contentType:guard);return strlen(out);}
+static const char *revision;
+int httpdGetHeader(HttpdConnData *c,char *key,char *out,int n){(void)c;if(!strcmp(key,"X-Settings-Revision")){if(!revision)return 0;snprintf(out,n,"%s",revision);return 1;}snprintf(out,n,"%s",!strcmp(key,"Content-Type")?contentType:guard);return strlen(out);}
 int espconn_disconnect(struct espconn *c){(void)c;disconnects++;return 0;}
 uint8_t wifi_get_opmode_default(void){return mode;}
 uint8_t wifi_get_opmode(void){queries++;return mode;}
@@ -117,8 +118,10 @@ int main(void){
  connection.getArgs="password=oops";assert(request(apiNetworkAP,apBody)==405&&writes==before);connection.getArgs=NULL;
  const char *bad[]={"ssid=x","ssid=x&ssid=y","ssid=%00","ssid=%GG","ssid=x&unknown=y","ssid=x&", "ssid=%FF&security=wpa2&password_action=keep&password=&channel=999&hidden=false"};
  for(unsigned i=0;i<sizeof(bad)/sizeof(*bad);i++){assert(request(apiNetworkAP,bad[i])==422);assert(writes==before);}
- setup();assert(request(apiNetworkStation,stationBody)==202);uint32_t id=change.id;assert(change.state==OP_ACCEPTED&&applyTimer.ms==1000);
+ setup();char prior[11];sprintf(prior,"%u",networkSequence);revision=prior;
+ assert(request(apiNetworkStation,stationBody)==202);uint32_t id=change.id;assert(change.state==OP_ACCEPTED&&applyTimer.ms==1000);
  assert(request(apiNetworkAP,apBody)==409);applyAll();assert(change.state==OP_APPLIED&&change.id==id&&mode==3);
+ before=writes;assert(request(apiNetworkAP,apBody)==412&&writes==before&&!applyTimer.armed);revision=NULL;
  assert(!strcmp((char*)sta.ssid,"new&+%雪")&&!strcmp((char*)sta.password,"correct horse")&&sta.bssid_set);
  for(unsigned i=0;i<sizeof(change.config);i++)assert(((unsigned char*)&change.config)[i]==0);
  assert(request(apiNetwork,NULL)==200&&!strstr(output,"correct horse"));

@@ -62,7 +62,8 @@ int httpdSend(HttpdConnData *c,const char *p,int n){(void)c;if(n<0)n=strlen(p);a
 void noCacheHeaders(HttpdConnData *c,int n){(void)c;code=n;}
 void httpdHeader(HttpdConnData *c,const char *a,const char *b){(void)c;(void)a;(void)b;}
 void httpdEndHeaders(HttpdConnData *c){(void)c;}
-int httpdGetHeader(HttpdConnData *c,char *key,char *p,int n){(void)c;snprintf(p,n,"%s",!strcmp(key,"Content-Type")?"application/x-www-form-urlencoded":"1");return strlen(p);}
+static const char *revision;
+int httpdGetHeader(HttpdConnData *c,char *key,char *p,int n){(void)c;if(!strcmp(key,"X-Settings-Revision")){if(!revision)return 0;snprintf(p,n,"%s",revision);return 1;}snprintf(p,n,"%s",!strcmp(key,"Content-Type")?"application/x-www-form-urlencoded":"1");return strlen(p);}
 int espconn_disconnect(struct espconn *c){(void)c;assert(0);return 0;}
 static struct espconn socket;
 static HttpdPostData post;
@@ -77,8 +78,9 @@ int main(void){
  assert(request("settings",NULL)==200&&!strstr(output,"SAVED-SECRET")&&strstr(output,"\"restart_required\":false"));
  needsRestart=true;assert(request("settings",NULL)==200&&strstr(output,"\"restart_required\":true"));needsRestart=false;
  assert(request("integrations",NULL)==200&&!strstr(output,"SAVED-SECRET"));
- assert(request("description","description=Recovery%20console")==200&&writes==1&&!pending);
+ revision="0";assert(request("description","description=Recovery%20console")==200&&writes==1&&!pending);
  assert(!strcmp(flashConfig.hostname,"original")&&!strcmp(flashConfig.sys_descr,"Recovery console")&&flashConfig.mdns_enable&&!strcmp(flashConfig.mdns_servername,"original-mdns"));
+ assert(request("description","description=old")==412&&writes==1&&strstr(output,"STALE_SETTINGS"));revision=NULL;
  FlashConfig saved=flashConfig;failSave=true;
  assert(request("description","description=bad")==503&&!memcmp(&flashConfig,&saved,sizeof saved));failSave=false;
  unsigned before=writes;

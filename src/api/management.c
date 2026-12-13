@@ -259,6 +259,8 @@ int ICACHE_FLASH_ATTR apiManagementSave(HttpdConnData *c) {
     return apiError(c, 409, "RESTART_PENDING", "Wait for the pending restart.");
   if (deviceOperationBusy())
     return apiError(c, 409, "DEVICE_BUSY", "Wait for the current device operation.");
+  if (!apiRevision(c, flashConfig.seq))
+    return HTTPD_CGI_DONE;
   const char *kind = c->cgiArg;
   int result = HTTPD_CGI_DONE, value, effects = 0;
   FlashConfig *next = os_malloc(sizeof(*next));

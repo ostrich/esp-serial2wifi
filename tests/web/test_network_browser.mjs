@@ -62,6 +62,9 @@ export async function testNetworkBrowser({ page, run, check, viewport, noOverflo
           );
         }
         if (n.mode === "rejected") return response({ error: { code: "INVALID_NETWORK" } }, 422);
+        if (options.headers["X-Settings-Revision"] !== String(n.config.sequence))
+          return response({}, 412);
+        n.config.sequence++;
         n.config.operation = { id: 100 + n.posts.length, state: "applied", error: null };
         if (path.endsWith("/station")) {
           n.config.station = {

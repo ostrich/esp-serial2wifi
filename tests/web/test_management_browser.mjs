@@ -33,6 +33,8 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
       state.posts.push({ path, values });
       if (state.reject) return response({ error: { code: "SAVE_FAILED" } }, 503);
       const key = path.split("/")[4];
+      if (options.headers["X-Settings-Revision"] !== String(config.sequence))
+        return response({}, 412);
       config.sequence++;
       if (key === "description") config.identity.description = values.description;
       else if (key === "mqtt")
@@ -94,6 +96,32 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
     );
     await run(() => document.querySelector("#management-pins [data-cancel]").click());
     await page.screenshot("settings.png");
+  });
+  await check("Another session's save preserves both its value and the local draft", async () => {
+    await run(() => {
+      const f = document.querySelector("#management-description");
+      f.elements.description.value = "My draft";
+      f.dispatchEvent(new Event("input"));
+      const settings = window.__managementTest["/api/v1/settings"];
+      settings.identity.description = "Newer setting";
+      settings.sequence++;
+      f.requestSubmit();
+    });
+    await page.wait(
+      "document.querySelector('#management-description').textContent.includes('Settings changed on the device')"
+    );
+    assert.deepEqual(
+      await run(() => {
+        const f = document.querySelector("#management-description");
+        const result = [
+          f.elements.description.value,
+          window.__managementTest["/api/v1/settings"].identity.description
+        ];
+        f.querySelector("[data-cancel]").click();
+        return result;
+      }),
+      ["My draft", "Newer setting"]
+    );
   });
   await check(
     "Integrations: clear feature groups, collapsed setup, and separate authentication/options",
@@ -197,14 +225,14 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
       await run(() => document.querySelector("#management-mqtt-password").value),
       "DUMMY-TEST-SECRET"
     );
-    assert.equal(await run(() => window.__managementTest.posts.length), 2);
+    assert.equal(await run(() => window.__managementTest.posts.length), 3);
     await run(() => {
       window.__managementTest.reject = false;
       document.querySelector("#management-mqtt").requestSubmit();
     });
     await page.wait("document.querySelector('#management-mqtt')?.dataset.state==='saved'");
     assert.equal(await run(() => document.querySelector("#management-mqtt-password").value), "");
-    assert.equal(await run(() => window.__managementTest.posts.length), 3);
+    assert.equal(await run(() => window.__managementTest.posts.length), 4);
     await page.screenshot("integrations.png");
   });
   await check(

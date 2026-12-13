@@ -156,3 +156,14 @@ invalid:
 bool ICACHE_FLASH_ATTR apiForm(HttpdConnData *conn, ApiField *fields, unsigned count) {
   return apiFormFields(conn, fields, count, count);
 }
+
+bool ICACHE_FLASH_ATTR apiRevision(HttpdConnData *conn, uint32_t current) {
+  char given[12], expected[11];
+  if (!httpdGetHeader(conn, "X-Settings-Revision", given, sizeof given))
+    return true; // Older API clients omit this precondition.
+  os_sprintf(expected, "%u", (unsigned)current);
+  if (!os_strcmp(given, expected))
+    return true;
+  apiError(conn, 412, "STALE_SETTINGS", "Reload saved settings before saving again.");
+  return false;
+}

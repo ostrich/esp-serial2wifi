@@ -1,4 +1,4 @@
-import { delay as wait } from "./core.js";
+import { delay as wait, staleSettings } from "./core.js";
 export { delay as wait } from "./core.js";
 import { validStatus } from "./status.js";
 /* Network configuration is never inferred from a successful POST. */
@@ -14,6 +14,7 @@ export const validReceipt = (v) =>
 export const validNetwork = (v) =>
   object(v) &&
   v.schema === 1 &&
+  (v.sequence === undefined || integer(v.sequence)) &&
   validReceipt(v.operation) &&
   ["ap", "station", "station_ap", "disabled"].includes(v.mode) &&
   (v.station === null ||
@@ -219,7 +220,7 @@ export class NetworkTransaction extends EventTarget {
     this.state = state;
     this.dispatchEvent(new CustomEvent("stage", { detail: { state, message } }));
   }
-  async run(kind, draft, signal) {
+  async run(kind, draft, signal, revision) {
     if (signal?.aborted) {
       this.stage("cancelled", "Cancelled before sending settings.");
       throw new Error("Cancelled");
@@ -230,6 +231,7 @@ export class NetworkTransaction extends EventTarget {
     try {
       this.receipt = await this.client.request(networkPath + "/" + kind, {
         method: "POST",
+        revision,
         body: bodyFor(kind, draft),
         signal,
         validate: validReceipt,
@@ -241,7 +243,9 @@ export class NetworkTransaction extends EventTarget {
         error.ambiguous ? "unverified" : "rejected",
         error.ambiguous
           ? "The reply was lost. The change may have taken effect. Reconnect and check before retrying."
-          : "ESP Serial2WiFi rejected the change. Your edits are still here."
+          : error.status === 412
+            ? staleSettings
+            : "ESP Serial2WiFi rejected the change. Your edits are still here."
       );
       throw error;
     }

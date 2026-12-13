@@ -565,25 +565,29 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
     resetState.textContent =
       v.reset_pin === null ? "No MCU reset pin is set." : `MCU reset pin: GPIO ${v.reset_pin}.`;
   }
-  async function readConfig(signal = lifetime.signal) {
+  let uartRevision;
+  async function readConfig(signal = lifetime.signal, forDraft = false) {
     const v = await api.request("/api/v1/serial", { signal, validate: validSerial, retries: 0 });
+    if (forDraft && !draft.busy) uartRevision = v.sequence;
     if (!destroyed) applyConfig(v);
     return Object.fromEntries(
       ["baud", "data_bits", "parity", "stop_bits"].map((k) => [k, String(v[k])])
     );
   }
   const draft = new DraftForm(form, {
-    read: readConfig,
+    read: (signal) => readConfig(signal, true),
     validate: validateUART,
     write: async (v, signal) => {
       terminal.disconnect("Disconnected for UART settings change.");
       const saved = await api.request("/api/v1/serial/uart", {
+        revision: uartRevision,
         method: "POST",
         body: new URLSearchParams(v),
         signal,
         validate: validSerial,
         retries: 0
       });
+      uartRevision = saved.sequence;
       applyConfig(saved);
       return saved;
     },

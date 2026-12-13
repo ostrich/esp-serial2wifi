@@ -127,6 +127,7 @@ export class ApiClient extends EventTarget {
     {
       method = "GET",
       query,
+      revision,
       body,
       signal,
       timeout,
@@ -160,6 +161,7 @@ export class ApiClient extends EventTarget {
       throw new TypeError("Invalid request budget.");
     let encoded,
       headers = read ? undefined : { "X-Serial2WiFi-Request": "1" };
+    if (!read && revision !== undefined) headers["X-Settings-Revision"] = String(revision);
     if (body !== undefined) {
       if (read) throw new TypeError("GET requests cannot change configuration.");
       if (body instanceof URLSearchParams) {
@@ -369,6 +371,8 @@ const equal = (a, b) =>
   Object.keys(a).every((key) => a[key] === b[key]);
 
 /* Explicit Save/Cancel, one mutation per intent, authoritative read-back. */
+export const staleSettings =
+  "Settings changed on the device. Your edits are still here. Reload the page before saving again.";
 export class DraftForm extends EventTarget {
   constructor(
     form,
@@ -380,8 +384,10 @@ export class DraftForm extends EventTarget {
       message,
       notice,
       describe = () => "Saved.",
-      describeError = () =>
-        "We couldn’t confirm the save. Your edits are still here. Check the connection before trying again.",
+      describeError = (error) =>
+        error.status === 412
+          ? staleSettings
+          : "We couldn’t confirm the save. Your edits are still here. Check the connection before trying again.",
       allowCleanSave = false
     } = {}
   ) {
