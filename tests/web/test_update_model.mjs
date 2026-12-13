@@ -1,17 +1,22 @@
+import { firmwareFixture, seal } from "../support/firmware_fixture.mjs";
 import assert from "node:assert/strict";
 import { checkFirmware, checkPages, bootOutcome } from "../../web/app/update-model.js";
 const info = { target_slot: 2, max_image_bytes: 503808, image_abi: "ELSDK306-MAP4-CFG1" },
-  data = new Uint8Array(1028),
-  v = new DataView(data.buffer);
-data.set([0xea, 4, 0, 1]);
-v.setUint32(4, 0x40100000, true);
-v.setUint32(12, 16, true);
-data.set(new TextEncoder().encode(info.image_abi), 32);
+  data = firmwareFixture();
 assert.equal(checkFirmware(data, info).target, 2);
+for (const i of [128, 992, 1023, 1027]) {
+  const bad = firmwareFixture();
+  bad[i] ^= 1;
+  assert.throws(() => checkFirmware(bad, info), /checksum/);
+}
+const badXor = firmwareFixture();
+badXor[992] ^= 1;
+assert.throws(() => checkFirmware(seal(badXor), info), /checksum/);
 data[3] = 0;
 assert.throws(() => checkFirmware(data, info));
 data[3] = 1;
-data.fill(0, 32);
+data.fill(0, 32, 64);
+seal(data);
 assert.throws(() => checkFirmware(data, info));
 const pages = { capacity_bytes: 4096, html_prefix_bytes: 320 };
 assert.equal(checkPages([{ name: "a.html", size: 5 }], pages).bytes, 368);

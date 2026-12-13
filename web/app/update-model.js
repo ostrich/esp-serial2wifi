@@ -100,6 +100,27 @@ export function checkFirmware(bytes, info) {
     irom > bytes.length - 64
   )
     throw new Error("Unsupported application image header.");
+  // Match firmwareImageFinish: the SDK transforms the signed CRC32 footer.
+  const end = bytes.length - 4;
+  let crc = -1;
+  for (let i = 0; i < end; i++) {
+    crc ^= bytes[i];
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+  }
+  crc = ~crc;
+  let at = 24 + irom,
+    checksum = 0xef;
+  const invalid = () => {
+    throw new Error("Firmware checksum failed. Download the image again.");
+  };
+  if (view.getUint32(end, true) !== (crc < 0 ? ~crc : crc + 1)) invalid();
+  for (let segment = 0; segment < 3; segment++) {
+    if (at + 8 >= end) invalid();
+    const next = at + 8 + view.getUint32(at + 4, true);
+    if (next >= end) invalid();
+    for (at += 8; at < next; at++) checksum ^= bytes[at];
+  }
+  if (checksum !== bytes[end - 1]) invalid();
   const marker = encoder.encode(info.image_abi);
   let found = false;
   outer: for (let i = 0; i + marker.length <= bytes.length; i++) {

@@ -4,6 +4,7 @@ import { testNetworkRecovery, testNetworkReload } from "./test_network_browser.m
 import { testManagementRecovery, testManagementReload } from "./test_management_browser.mjs";
 import { testUpdatesRecovery, testUpdatesReload } from "./test_updates_browser.mjs";
 import { testShellRecovery } from "./test_shell_recovery.mjs";
+import { firmwareFixture } from "../support/firmware_fixture.mjs";
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
@@ -17,6 +18,7 @@ assert.equal(new URL(base).hostname, "127.0.0.1");
 const fixtures = JSON.parse(
   await readFile(new URL("../support/fixtures/api-v1.json", import.meta.url))
 );
+fixtures.image = [...firmwareFixture()];
 const page = await launch(browser, output),
   results = [],
   errors = [];
@@ -154,12 +156,7 @@ async function count(key) {
 }
 async function stage() {
   await run(() => {
-    const b = new Uint8Array(1028),
-      v = new DataView(b.buffer);
-    b.set([0xea, 4, 0, 1]);
-    v.setUint32(4, 0x40100000, true);
-    v.setUint32(12, 16, true);
-    b.set(new TextEncoder().encode(t.data["/api/v1/firmware"].image_abi), 32);
+    const b = new Uint8Array(FIXTURES.image);
     const d = new DataTransfer();
     d.items.add(new File([b], "user2.bin"));
     const f = document.querySelector("#update-files");

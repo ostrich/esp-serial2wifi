@@ -396,7 +396,7 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
       fileStatus.textContent =
         proposed.map((f) => f.name + " (" + f.size.toLocaleString() + " bytes)").join(", ") +
         (firmware
-          ? ". Header and layout checks passed; the device validates the full image."
+          ? ". Header, layout and checksum checks passed. The device validates the full image."
           : ". Capacity and filename checks passed.");
     } catch (error) {
       if (generation === selected) fileStatus.textContent = error.message;

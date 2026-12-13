@@ -1,4 +1,5 @@
 import { sleep } from "../support/headless_browser.mjs";
+import { firmwareFixture } from "../support/firmware_fixture.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 export async function testUpdatesBrowser({ page, run, check, viewport, noOverflow }) {
@@ -110,7 +111,7 @@ export async function testUpdatesBrowser({ page, run, check, viewport, noOverflo
     };
     location.hash = "#/firmware";
   };
-  const source = `window.__updatesTest=${JSON.stringify({ firmware: fixtures["/api/v1/firmware"], pages: fixtures["/api/v1/pages"], status: fixtures["/api/v1/status"], stored: [], uploads: 0, activations: 0, removals: 0, fail: false })};(${mock.toString()})();`;
+  const source = `window.__updatesTest=${JSON.stringify({ image: [...firmwareFixture()], externalImage: [...firmwareFixture(true)], firmware: fixtures["/api/v1/firmware"], pages: fixtures["/api/v1/pages"], status: fixtures["/api/v1/status"], stored: [], uploads: 0, activations: 0, removals: 0, fail: false })};(${mock.toString()})();`;
   const script = await page.send("Page.addScriptToEvaluateOnNewDocument", { source });
   await page.send("Page.reload", { ignoreCache: true });
   await page.wait("document.querySelector('#view')?.dataset.updateState==='ready'");
@@ -133,12 +134,20 @@ export async function testUpdatesBrowser({ page, run, check, viewport, noOverflo
       await page.wait("!document.querySelector('#update-form').hidden");
 
       await run(() => {
-        const b = new Uint8Array(1028),
-          v = new DataView(b.buffer);
-        b.set([0xea, 4, 0, 1]);
-        v.setUint32(4, 0x40100000, true);
-        v.setUint32(12, 16, true);
-        b.set(new TextEncoder().encode("ELSDK306-MAP4-CFG1"), 32);
+        const bad = new Uint8Array(window.__updatesTest.image);
+        bad[128] ^= 1;
+        const dt = new DataTransfer();
+        dt.items.add(new File([bad], "user2.bin"));
+        const input = document.querySelector("#update-files");
+        input.files = dt.files;
+        input.dispatchEvent(new Event("change"));
+      });
+      await page.wait(
+        "document.querySelector('#update-file-state').textContent.includes('checksum failed')"
+      );
+      assert.equal(await run(() => window.__updatesTest.uploads), 0);
+      await run(() => {
+        const b = new Uint8Array(window.__updatesTest.image);
         const dt = new DataTransfer();
         dt.items.add(new File([b], "user2.bin"));
         const input = document.querySelector("#update-files");
@@ -146,7 +155,7 @@ export async function testUpdatesBrowser({ page, run, check, viewport, noOverflo
         input.dispatchEvent(new Event("change"));
       });
       await page.wait(
-        "document.querySelector('#update-file-state').textContent.includes('Header and layout checks passed')"
+        "document.querySelector('#update-file-state').textContent.includes('checksum checks passed')"
       );
       await run(() => {
         document.querySelector("#update-version").value = "esp-serial2wifi expected";
@@ -411,13 +420,7 @@ export async function testUpdatesBrowser({ page, run, check, viewport, noOverflo
         v.setUint32(8, 1028, true);
         v.setUint32(12, 16, true);
         v.setUint32(16, 1, true);
-        const app = bytes.subarray(1024, 2052),
-          a = new DataView(app.buffer, app.byteOffset, app.byteLength);
-        app.set([0xea, 4, 0, 1]);
-        a.setUint32(4, 0x40100000, true);
-        a.setUint32(12, 16, true);
-        app.set(e.encode("ELSDK306-MAP4-CFG2"), 32);
-        app.set(e.encode("ELUI-SHA256:" + "0".repeat(64)), 100);
+        bytes.set(window.__updatesTest.externalImage, 1024);
         const dt = new DataTransfer();
         dt.items.add(new File([bytes], "update-user2.elu"));
         const input = document.querySelector("#update-files");
@@ -425,7 +428,7 @@ export async function testUpdatesBrowser({ page, run, check, viewport, noOverflo
         input.dispatchEvent(new Event("change"));
       });
       await page.wait(
-        "document.querySelector('#update-file-state').textContent.includes('Header and layout checks passed')"
+        "document.querySelector('#update-file-state').textContent.includes('checksum checks passed')"
       );
       const before = await run(() => window.__updatesTest.activations);
       await run(() => {
