@@ -19,8 +19,14 @@ typedef struct {
 #define API_FLASH_STORAGE(name, text)                                                              \
   static const char name[(sizeof(text) + 3) & ~3U] ICACHE_RODATA_ATTR                              \
   __attribute__((aligned(4))) = text
+/* Share short punctuation strings through the normal literal pool. This also
+ * avoids an aligned flash copy and a separate padded object at every call. */
 #define apiJsonLiteral(writer, text)                                                               \
   do {                                                                                             \
+    if (sizeof(text) <= 4) {                                                                       \
+      apiJsonRaw(writer, text);                                                                    \
+      break;                                                                                       \
+    }                                                                                              \
     API_FLASH_STORAGE(_literal, text);                                                             \
     apiJsonFlash(writer, _literal, sizeof(text) - 1);                                              \
   } while (0)
