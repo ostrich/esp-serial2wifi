@@ -109,7 +109,8 @@ static void ICACHE_FLASH_ATTR syslog_timer_arm(int delay) {
  * Returns      : none
 *******************************************************************************/
 static void ICACHE_FLASH_ATTR syslog_chk_status(void) {
-  if (syslogState == SYSLOG_HALTED || !syslog_espconn)
+  // WAIT and INIT bootstrap the socket after saved settings are restored.
+  if (syslogState == SYSLOG_HALTED)
     return;
   struct ip_info ipconfig;
 
@@ -135,7 +136,10 @@ static void ICACHE_FLASH_ATTR syslog_chk_status(void) {
       DBG("%s: init syslog\n", syslog_get_status());
       syslog_set_status(SYSLOG_INITDONE);
       syslog_init(flashConfig.syslog_host);
-      syslog_timer_arm(10);
+      if (syslog_espconn)
+        syslog_timer_arm(10);
+      else
+        syslog_set_status(SYSLOG_ERROR);
       break;
 
     case SYSLOG_DNSWAIT:
@@ -345,7 +349,6 @@ void ICACHE_FLASH_ATTR syslog_init(char *destination) {
   }
   syslog_espconn = next;
   syslogHost.port = port;
-  syslogHost.min_heap_size = flashConfig.syslog_minheap;
   syslog_task = register_usr_task(syslog_udp_send_event);
   if (UTILS_StrToIP(host, &syslogHost.addr))
     syslog_set_status(SYSLOG_READY);
@@ -382,7 +385,7 @@ static void ICACHE_FLASH_ATTR syslog_add_entry(syslog_entry_t *entry) {
   //   DBG("%p %lu %d\n", entry, entry->msgid, system_get_free_heap_size());
 
   // ensure we have sufficient heap for the rest of the system
-  if (system_get_free_heap_size() < syslogHost.min_heap_size) {
+  if (system_get_free_heap_size() < flashConfig.syslog_minheap) {
     if (syslogState != SYSLOG_HALTED) {
       os_printf("syslog_add_entry: Warning: queue filled up, halted\n");
       entry->next =
@@ -419,17 +422,17 @@ LOCAL syslog_entry_t ICACHE_FLASH_ATTR *syslog_compose(uint8_t facility, uint8_t
   if (flashConfig.syslog_showdate == 0)
     p += os_sprintf(p, "- ");
   else {
-    time_t now = NULL;
-    struct tm *tp = NULL;
+    // Caller-owned storage avoids linking newlib's global reentrancy state.
+    struct tm date;
 
     // create timestamp: FULL-DATE "T" PARTIAL-TIME "Z": 'YYYY-mm-ddTHH:MM:SSZ '
     // as long as realtime_stamp is 0 we use tick div 10⁶ as date
     uint32_t realtime_stamp = sntp_get_current_timestamp();
-    now = (realtime_stamp == 0) ? (se->tick / 1000000) : realtime_stamp;
-    tp = gmtime(&now);
+    time_t now = (realtime_stamp == 0) ? (se->tick / 1000000) : realtime_stamp;
+    gmtime_r(&now, &date);
 
-    p += os_sprintf(p, "%4d-%02d-%02dT%02d:%02d:%02d", tp->tm_year + 1900, tp->tm_mon + 1,
-                    tp->tm_mday, tp->tm_hour, tp->tm_min, tp->tm_sec);
+    p += os_sprintf(p, "%4d-%02d-%02dT%02d:%02d:%02d", date.tm_year + 1900, date.tm_mon + 1,
+                    date.tm_mday, date.tm_hour, date.tm_min, date.tm_sec);
     if (realtime_stamp == 0)
       p += os_sprintf(p, ".%06uZ ", se->tick % 1000000);
     else
@@ -539,8 +542,8 @@ void ICACHE_FLASH_ATTR syslog(uint8_t facility, uint8_t severity, const char *ta
   // compose the syslog message
   void *arg = __builtin_apply_args();
   void *res = __builtin_apply((void *)syslog_compose, arg, 128);
-  if (res == NULL)
-    return; // compose failed, probably due to malloc failure
+  if (!res || !*(syslog_entry_t **)res)
+    return;
   syslog_entry_t *se = *(syslog_entry_t **)res;
 
   // and append it to the message queue

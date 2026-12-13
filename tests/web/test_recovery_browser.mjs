@@ -129,7 +129,7 @@ function mock() {
         return;
       }
       this.status = 204;
-      this.responseText = "";
+      this.responseText = "abcdef0123456789";
       this.onload?.();
     }
   };

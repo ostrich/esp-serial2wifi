@@ -63,6 +63,8 @@ typedef struct {
 
 static Upload *active_upload;
 static int verified_slot = -1;
+// A receipt identifies this verified upload, even when two tabs target the same slot.
+static char verifiedCandidate[17];
 static bool activating;
 static ETSTimer flash_reboot_timer;
 #define UPLOAD_REJECTED ((void *)1)
@@ -223,14 +225,16 @@ int ICACHE_FLASH_ATTR cgiUploadFirmware(HttpdConnData *connData) {
     return HTTPD_CGI_MORE;
 #endif
   verified_slot = upload->slot;
+  os_sprintf(verifiedCandidate, "%08x%08x", (unsigned)os_random(), (unsigned)os_random());
   releaseUpload(connData, upload, false);
   httpdStartResponse(connData, 200);
-  httpdHeader(connData, "Content-Length", "0");
+  httpdHeader(connData, "Content-Length", "16");
   httpdEndHeaders(connData);
+  httpdSend(connData, verifiedCandidate, 16);
   return HTTPD_CGI_DONE;
 }
 
-int ICACHE_FLASH_ATTR cgiRebootFirmware(HttpdConnData *connData) {
+int ICACHE_FLASH_ATTR cgiRebootFirmware(HttpdConnData *connData, const char *candidate) {
   if (!connData->conn)
     return HTTPD_CGI_DONE;
   if (!apiWrite(connData))
@@ -240,10 +244,9 @@ int ICACHE_FLASH_ATTR cgiRebootFirmware(HttpdConnData *connData) {
     errorResponse(connData, 400, error);
     return HTTPD_CGI_DONE;
   }
-  if (activating || active_upload || verified_slot < 0 ||
+  if (activating || active_upload || verified_slot < 0 || os_strcmp(candidate, verifiedCandidate) ||
       system_upgrade_userbin_check() != 1 - verified_slot) {
-    errorResponse(connData, 409,
-                  "No complete verified upload in this boot; upload again or recover serially");
+    errorResponse(connData, 409, "Upload missing or replaced. Upload again before activation.");
     return HTTPD_CGI_DONE;
   }
   if (programmingCB || serbridgeInMCUFlashing() || serialInputPending() ||

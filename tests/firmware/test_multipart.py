@@ -51,6 +51,12 @@ int main(void){
  const char *field="\r\n--boundary\r\nContent-Disposition: form-data; name=\"submit\"\r\n\r\nSubmit";
  memcpy(message+total,field,strlen(field));total+=strlen(field);memcpy(message+total,tail,strlen(tail));total+=strlen(tail);
  wantFiles=2;run(17,total,true);assert(!memcmp(result+sizeof payload,payload,sizeof payload));
+ MultipartCtx *limit=multipartCreateContext(callback);assert(limit);
+ limit->state=MP_HEADERS;limit->files=254;
+ const char *line="Content-Disposition: form-data; name=files; filename=\"test.bin\"\r\n";
+ strcpy(limit->buffer,line);limit->used=strlen(line);assert(process(limit)==1&&limit->files==255);
+ strcpy(limit->buffer,line);limit->used=strlen(line);assert(process(limit)<0&&limit->files==255);
+ multipartDestroyContext(limit);
  puts("PASS multipart: exact binary payload, split delimiters, prefix lookalikes and incomplete body refusal");
 }
 """

@@ -49,6 +49,11 @@ typedef struct {void *conn,*cgiPrivData;HttpdPostData *post;int requestType,code
 static void httpdStartResponse(HttpdConnData *c,int code) {c->code=code;}
 static void httpdHeader(HttpdConnData *c,const char *name,const char *value) {(void)c;(void)name;(void)value;}
 static void httpdEndHeaders(HttpdConnData *c) {(void)c;}
+static char receipt[17];
+static inline void httpdSend(HttpdConnData *c,const char *s,int n){(void)c;assert(n==16);memcpy(receipt,s,n);}
+#define os_strcmp strcmp
+#define os_sprintf sprintf
+static inline unsigned os_random(void){static unsigned n;return ++n;}
 """
 SDK = r"""
 #include <stdio.h>

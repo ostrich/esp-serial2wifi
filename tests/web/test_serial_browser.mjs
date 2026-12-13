@@ -151,6 +151,10 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
         s.posts.push({ path, v, url: String(url) });
         if (s.mode === "ambiguous") throw new TypeError("Synthetic post disconnect");
         if (path.endsWith("/send")) {
+          if (s.busySends > 0 && v.hex.startsWith("62")) {
+            s.busySends--;
+            return response({}, 429);
+          }
           if (s.holdSend) await new Promise((resolve) => (s.releaseSend = resolve));
           return response({ schema: 1, accepted_bytes: v.hex.length / 2 });
         }
@@ -770,16 +774,24 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
       );
       await run(() => {
         const data = new DataTransfer();
-        data.setData("text/plain", "paste 雪");
+        window.__serialTest.busySends = 2;
+        window.__serialTest.pasteStart = window.__serialTest.posts.length;
+        data.setData("text/plain", "a".repeat(58) + "b".repeat(64) + "paste 雪");
         document
           .querySelector("#serial-terminal textarea")
           .dispatchEvent(
             new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })
           );
       });
-      await page.wait(
-        "window.__serialTest.posts.some(p=>p.v?.hex==='1b5b3230307e706173746520e99baa1b5b3230317e')"
+      await page.wait("window.__serialTest.posts.length>=window.__serialTest.pasteStart+5");
+      const attempts = await run(() =>
+        window.__serialTest.posts.slice(window.__serialTest.pasteStart).map((p) => p.v.hex)
       );
+      assert.deepEqual(attempts, [
+        "1b5b3230307e" + "61".repeat(58),
+        ...Array(3).fill("62".repeat(64)),
+        "706173746520e99baa1b5b3230317e"
+      ]);
       await page.screenshot("terminal-live.png");
     }
   );

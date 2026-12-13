@@ -51,6 +51,10 @@ def main():
         )
         rows = (line.split() for line in slot_symbols.splitlines())
         named = {parts[2]: (parts[0], parts[1]) for parts in rows if len(parts) == 3}
+        for hook in ("user_pre_init", "user_init", "user_rf_pre_init", "user_rf_cal_sector_set"):
+            symbol = named.get(hook)
+            if not symbol or symbol[1] != "T" or not symbol[0].startswith("402"):
+                raise SystemExit(f"user{slot + 1}: missing SDK flash callback: {hook}")
         for names in OVERRIDES.values():
             for name in names:
                 replacement = named.get(name)

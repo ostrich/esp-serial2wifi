@@ -11,6 +11,7 @@
 #include "cgiwebserversetup.h"
 #include "custom_pages.h"
 #include "espfsformat.h"
+#include "multipart.h"
 #endif
 extern char *firmwareVersion;
 static bool ICACHE_FLASH_ATTR idle(HttpdConnData *c) {
@@ -65,16 +66,17 @@ int ICACHE_FLASH_ATTR apiFirmwareUpload(HttpdConnData *c) {
   return cgiUploadFirmware(c);
 }
 int ICACHE_FLASH_ATTR apiFirmwareActivate(HttpdConnData *c) {
-  char action[24];
-  ApiField f = {"action", action, sizeof action, 0};
-  if (!apiForm(c, &f, 1))
+  char action[24], candidate[17];
+  ApiField fields[] = {{"action", action, sizeof action, 0},
+                       {"candidate", candidate, sizeof candidate, 0}};
+  if (!apiForm(c, fields, 2))
     return HTTPD_CGI_DONE;
   if (os_strcmp(action, "activate_firmware"))
     return apiError(c, 422, "INVALID_ACTION",
                     "Explicitly choose activation of the uploaded firmware.");
   if (!idle(c))
     return HTTPD_CGI_DONE;
-  return cgiRebootFirmware(c);
+  return cgiRebootFirmware(c, candidate);
 }
 #ifdef WEBSERVER
 // One name per response keeps even maximally escaped filenames within the HTTP
@@ -91,7 +93,7 @@ static bool ICACHE_FLASH_ATTR readPages(uint32_t address, void *data, unsigned l
 }
 static void ICACHE_FLASH_ATTR scanPages(Pages *p) {
   uint32_t at = FLASH_PAGES_START;
-  for (unsigned n = 0; n < 256; n++) {
+  for (unsigned n = 0; n <= MULTIPART_MAX_FILES; n++) {
     uint32_t raw[4];
     if (!readPages(at, raw, sizeof raw))
       return;

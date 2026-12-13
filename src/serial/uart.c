@@ -40,6 +40,25 @@ static volatile uint32_t rx_head, rx_tail;
 static volatile bool rx_task_pending;
 static volatile UartRxStats rx_stats;
 static ETSTimer rx_retry_timer;
+// An empty FIFO can still leave one frame in the shift register. Allow the
+// longest supported frame (start + 8 data + parity + 2 stop bits) to finish.
+#define TX_FIFO_LIMIT 100U
+static uint32_t frameUs, emptySince;
+static bool txPending, timingFrame;
+bool ICACHE_FLASH_ATTR uart0_tx_pending(void) {
+  if (uart0_tx_available() != TX_FIFO_LIMIT) {
+    txPending = true;
+    timingFrame = false;
+  } else if (txPending) {
+    uint32_t now = system_get_time();
+    if (!timingFrame) {
+      emptySince = now;
+      timingFrame = true;
+    } else if ((uint32_t)(now - emptySince) >= frameUs)
+      txPending = false;
+  }
+  return txPending;
+}
 
 // Called only from the UART ISR or with UART interrupts disabled. If the SDK
 // queue is full, leave RX enabled: the periodic retry will schedule delivery.
@@ -53,6 +72,8 @@ static void uart_schedule_rx(void) {
 }
 
 static void ICACHE_FLASH_ATTR uart_retry_rx(void *arg) {
+  if (txPending)
+    uart0_tx_pending();
   ETS_UART_INTR_DISABLE();
   uart_schedule_rx();
   ETS_UART_INTR_ENABLE();
@@ -86,6 +107,8 @@ void ICACHE_FLASH_ATTR uart_config(uint8 uart_no, UartBautRate baudrate, uint32 
     //PIN_PULLUP_DIS (PERIPHS_IO_MUX_U0RXD_U);
   }
 
+  if (uart_no == UART0)
+    frameUs = 12000000U / baudrate + 1;
   uart_div_modify(uart_no, UART_CLK_FREQ / baudrate);
 
   if (uart_no == UART1) //UART 1 always 8 N 1
@@ -130,10 +153,15 @@ void ICACHE_FLASH_ATTR uart_config(uint8 uart_no, UartBautRate baudrate, uint32 
 STATUS
 uart_tx_one_char(uint8 uart, uint8 c) {
   //Wait until there is room in the FIFO
-  while (((READ_PERI_REG(UART_STATUS(uart)) >> UART_TXFIFO_CNT_S) & UART_TXFIFO_CNT) >= 100)
+  while (((READ_PERI_REG(UART_STATUS(uart)) >> UART_TXFIFO_CNT_S) & UART_TXFIFO_CNT) >=
+         TX_FIFO_LIMIT)
     ;
   //Send the character
   WRITE_PERI_REG(UART_FIFO(uart), c);
+  if (uart == UART0) {
+    txPending = true;
+    timingFrame = false;
+  }
   return OK;
 }
 
@@ -161,7 +189,7 @@ void ICACHE_FLASH_ATTR uart0_write_char(char c) {
 *******************************************************************************/
 unsigned ICACHE_FLASH_ATTR uart0_tx_available(void) {
   unsigned count = (READ_PERI_REG(UART_STATUS(UART0)) >> UART_TXFIFO_CNT_S) & UART_TXFIFO_CNT;
-  return count < 100 ? 100 - count : 0;
+  return count < TX_FIFO_LIMIT ? TX_FIFO_LIMIT - count : 0;
 }
 void ICACHE_FLASH_ATTR uart0_tx_buffer(char *buf, uint16 len) {
   uint16 i;
@@ -284,6 +312,7 @@ done:
 
 void ICACHE_FLASH_ATTR uart0_baud(int rate) {
   os_printf("UART %d baud\n", rate);
+  frameUs = 12000000U / rate + 1;
   uart_div_modify(UART0, UART_CLK_FREQ / rate);
 }
 

@@ -7,12 +7,12 @@
 UartDevice UartDev;
 static uint8 fifo[16384], received[16384];
 static unsigned fifo_rd, fifo_wr, received_len, queued, refill;
-static uint32 raw_flags, conf0;
+static uint32 raw_flags, conf0, txCount;
 static bool fail_post;
 
 static uint32 test_read(uint32 reg) {
   if (reg == UART_STATUS(UART0))
-    return (fifo_wr - fifo_rd) << UART_RXFIFO_CNT_S;
+    return (txCount << UART_TXFIFO_CNT_S) | ((fifo_wr - fifo_rd) << UART_RXFIFO_CNT_S);
   if (reg == UART_INT_RAW(UART0))
     return raw_flags;
   if (reg == UART_CONF0(UART0))
@@ -87,6 +87,15 @@ static void input(unsigned count, unsigned seed) {
   interrupt();
 }
 int main(void) {
+  uart0_baud(300);
+  uart0_write_char('A');
+  txCount = 1;
+  assert(uart0_tx_pending());
+  txCount = 0;
+  assert(uart0_tx_pending());
+  for (unsigned i = 0; i < 40000; i++)
+    assert(uart0_tx_pending());
+  assert(!uart0_tx_pending());
   reset();
   input(128, 0);
   input(128, 128);

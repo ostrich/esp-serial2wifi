@@ -48,6 +48,7 @@ struct rst_info {
   uint32_t reason;
 };
 uint8_t wifi_get_opmode(void);
+uint8_t wifi_get_opmode_default(void);
 uint8_t wifi_get_channel(void);
 uint8_t wifi_station_get_connect_status(void);
 uint8_t wifi_softap_get_station_num(void);

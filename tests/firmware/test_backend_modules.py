@@ -244,8 +244,15 @@ int main(void){
  MQTT_Connect(&c);struct espconn *old=c.pCon;unsigned query=dnsCount-1;MQTT_Free(&c);assert(allocations==1);resolved(query,true);assert(!allocations);
  assert(MQTT_Init(&c,"1.2.3.4",1883,0,255,"id","user","pw",65535));c.connect_info.clean_session=0;MQTT_Connect(&c);old=c.pCon;connected(old);assert(c.keepAliveTick==65536);assert(old->borrowed);ack(old);
  uint8_t connack[]={0x20,2,0,0};for(unsigned i=0;i<sizeof connack;i++)old->recv_cb(old,(char*)connack+i,1);assert(c.connack_received&&c.connack_code==0);
+ c.connect_info.keepalive=5;
  assert(MQTT_Publish(&c,"topic","bytes",5,1,0));assert(old->borrowed);
  uint16_t id=mqtt_get_id(old->borrowed,old->borrowed_length);uint8_t puback[]={0x40,2,id>>8,id};
+ PktBuf *pending=c.pending_buffer;ack(old);
+ for(unsigned tick=0;tick<6;tick++)mqtt_timer(&c);
+ assert(old->borrowed&&mqtt_get_type((uint8_t*)old->borrowed)==MQTT_MSG_TYPE_PINGREQ);
+ assert(c.pending_buffer==pending&&c.timeoutTick==250&&c.keepAliveAckTick==255);
+ uint8_t pong[]={0xd0,0};old->recv_cb(old,(char*)pong,sizeof pong);
+ assert(!c.keepAliveAckTick&&c.pending_buffer==pending);
  old->recv_cb(old,(char*)puback,sizeof puback);assert(!c.pending_buffer&&old->borrowed);ack(old);
  assert(MQTT_Subscribe(&c,"topic",2));assert(old->borrowed);uint8_t *packet=(uint8_t*)old->borrowed;assert(packet[old->borrowed_length-1]==2);ack(old);
  // Detach before reset callback; all pending/queued/LWT/callback memory retires safely.
@@ -360,17 +367,34 @@ static bool syslog_timer_armed,syslog_inflight,syslog_dns_pending,syslog_reconfi
 FlashConfig flashConfig;
 void syslog(uint8_t facility,uint8_t severity,const char *tag,const char *fmt,...){(void)facility;(void)severity;(void)tag;(void)fmt;}
 static void syslog_set_status(enum syslog_state state){syslogState=state;}
-static void syslog_chk_status(void){}
+#define WIFI_CHK_INTERVAL 1000
+#define STATION_GOT_IP 1
+#define STATION_WRONG_PASSWORD 2
+#define STATION_NO_AP_FOUND 3
+#define STATION_CONNECT_FAIL 4
+struct ip_info {ip_addr_t ip;};
+#define wifi_get_ip_info(x,y) ((y)->ip.addr=1)
+#define wifi_station_get_connect_status() STATION_GOT_IP
+#define syslog_timer_arm(ms) (syslog_timer_armed=true)
 static void syslog_udp_send_event(void *p){(void)p;}
 static unsigned register_usr_task(void (*f)(void*)){(void)f;return 0;}
 #define syslog_send_udp() ((void)0)
 """
+    + syslog[
+        syslog.index("static void ICACHE_FLASH_ATTR syslog_chk_status(void) {") : syslog.index(
+            " * FunctionName : syslog_sent_cb"
+        )
+    ].split("/***")[0]
     + sent
     + dns
     + init,
     r"""
 const CmdList commands[]={{0,0,0}};
-int main(void){syslog_init(NULL);syslog_init("");assert(!allocations);
+int main(void){
+ strcpy(flashConfig.syslog_host,"1.2.3.4");syslogState=SYSLOG_WAIT;
+ syslog_chk_status();assert(syslog_timer_armed&&syslogState==SYSLOG_INIT);
+ syslog_chk_status();assert(syslog_timer_armed&&syslogState==SYSLOG_READY&&syslog_espconn);
+ syslog_init(NULL);syslog_init("");assert(!allocations);
  syslog_init("1.2.3.4:5514");assert(syslogHost.port==5514&&allocations==2);syslog_init("1.2.3.4");assert(syslogHost.port==514&&allocations==2);
  struct espconn *old=syslog_espconn;for(unsigned fail=1;fail<=2;fail++){allocateAt=allocationCalls+fail;syslog_init("1.2.3.4:5515");allocateAt=0;assert(syslog_espconn==old&&syslogHost.port==514&&allocations==2);}
  // Reconfiguration cannot free the connection/datagram while UDP still borrows it.

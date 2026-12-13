@@ -77,7 +77,7 @@ def main():
             base + path, data=data, headers={"X-Serial2WiFi-Request": "1", "Content-Type": kind}
         )
         with urllib.request.urlopen(request, timeout=120) as r:
-            r.read()
+            return r.read()
 
     try:
         before = read()
@@ -93,7 +93,10 @@ def main():
         return
     print("Uploading to user" + str(before["target_slot"]) + "; keep power connected.", flush=True)
     try:
-        post("/upload", image, "application/octet-stream")
+        candidate = post("/upload", image, "application/octet-stream")
+        # Older firmware returns an empty response and accepts only the action.
+        if candidate and not re.fullmatch(rb"[0-9a-f]{16}", candidate):
+            raise ValueError("Invalid upload receipt")
     except (OSError, ValueError) as error:
         parser.exit(
             1,
@@ -103,7 +106,10 @@ def main():
         )
     print("Upload accepted; activating once.", flush=True)
     try:
-        post("/activate", b"action=activate_firmware", "application/x-www-form-urlencoded")
+        action = b"action=activate_firmware"
+        if candidate:
+            action += b"&candidate=" + candidate
+        post("/activate", action, "application/x-www-form-urlencoded")
     except OSError as error:
         print(
             "Activation reply was not confirmed; checking boot without resending.", file=sys.stderr

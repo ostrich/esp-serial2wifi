@@ -36,22 +36,31 @@ static void begin(HttpdConnData *c,HttpdPostData *p,uint8_t *image,unsigned size
  p->len=size;p->buff=(char *)image;p->received=p->buffLen=size<1024?size:1024;
 }
 static void abort_request(HttpdConnData *c) {c->conn=NULL;cgiUploadFirmware(c);assert(!active_upload&&!allocations);}
-static void upload(uint8_t *image,unsigned size,unsigned slot,int expected) {
- reset();current_slot=1-slot;
- HttpdConnData c;HttpdPostData p;begin(&c,&p,image,size);
+static void transfer(HttpdConnData *c,HttpdPostData *p,uint8_t *image,unsigned size) {
+ begin(c,p,image,size);
  for(unsigned offset=0;offset<size;) {
   unsigned count=size-offset;if(count>1024)count=1024;
-  p.buff=(char *)image+offset;p.buffLen=count;p.received=offset+count;
-  int result=cgiUploadFirmware(&c);offset+=count;
+  p->buff=(char *)image+offset;p->buffLen=count;p->received=offset+count;
+  int result=cgiUploadFirmware(c);offset+=count;
   if(result==HTTPD_CGI_DONE)break;
  }
+}
+static void upload(uint8_t *image,unsigned size,unsigned slot,int expected) {
+ reset();current_slot=1-slot;
+ HttpdConnData c;HttpdPostData p;transfer(&c,&p,image,size);
  assert(c.code==expected);assert(!active_upload&&!allocations);
  protected_unchanged(slot);
  if(expected==200) {
   assert(!memcmp(memory+(slot?FLASH_APP2_START:FLASH_APP1_START),image,size));
-  assert(verified_slot==(int)slot);cgiRebootFirmware(&c);
-  assert(c.code==200&&upgrade_flag==UPGRADE_FLAG_FINISH&&scheduled==1);
- } else {assert(verified_slot==-1);cgiRebootFirmware(&c);assert(c.code==409&&!scheduled);}
+  assert(verified_slot==(int)slot&&strlen(receipt)==16);
+  // A second tab uploads to the same slot before the first tab activates.
+  char last[17];strcpy(last,receipt);
+  HttpdConnData other;HttpdPostData op;transfer(&other,&op,image,size);
+  assert(other.code==200&&strcmp(last,receipt)&&!active_upload);
+  cgiRebootFirmware(&c,last);assert(c.code==409&&!scheduled);
+  cgiRebootFirmware(&other,receipt);
+  assert(other.code==200&&upgrade_flag==UPGRADE_FLAG_FINISH&&scheduled==1);
+ } else {assert(verified_slot==-1);cgiRebootFirmware(&c,receipt);assert(c.code==409&&!scheduled);}
  abort_request(&c);
 }
 static uint8_t *read_image(char *path,unsigned *size) {
@@ -65,7 +74,7 @@ int main(int argc,char **argv) {
  if(!firmwareOTASupported()) {
   reset();HttpdConnData c;HttpdPostData p;begin(&c,&p,two,size2);
   cgiUploadFirmware(&c);assert(c.code==400&&!writes&&!erases&&!allocations);
-  cgiRebootFirmware(&c);assert(c.code==400&&!scheduled);
+  cgiRebootFirmware(&c,receipt);assert(c.code==400&&!scheduled);
   assert(!firmwareOTASupported());
   abort_request(&c);free(one);free(two);
   puts("PASS disabled/untested layout blocks OTA without flash writes");return 0;
@@ -76,7 +85,7 @@ int main(int argc,char **argv) {
  unsigned sealedWrites=writes,sealedErases=erases;HttpdConnData sealed;HttpdPostData sealedPost;
  begin(&sealed,&sealedPost,two,size2);cgiUploadFirmware(&sealed);
  assert(sealed.code==409&&writes==sealedWrites&&erases==sealedErases&&verified_slot==1&&scheduled==1);
- cgiRebootFirmware(&sealed);assert(sealed.code==409&&scheduled==1);
+ cgiRebootFirmware(&sealed,receipt);assert(sealed.code==409&&scheduled==1);
 
 
  // Malformed first header and oversize requests must not erase anything.
@@ -109,7 +118,7 @@ int main(int argc,char **argv) {
  assert(c.code==503&&!writes&&!erases);abort_request(&c);
  // Corrupt footer is rejected, and partial inactive header is erased.
  two[size2-1]^=1;upload(two,size2,1,400);two[size2-1]^=1;
- reset();begin(&c,&p,two,size2);cgiRebootFirmware(&c);assert(c.code==409&&!scheduled);
+ reset();begin(&c,&p,two,size2);cgiRebootFirmware(&c,receipt);assert(c.code==409&&!scheduled);
  free(one);free(two);
  puts("PASS actual OTA: both slots, bad header/CRC/size, concurrent/aborted/misordered uploads, SDK/OOM failures, protected regions and reboot gate");
 }

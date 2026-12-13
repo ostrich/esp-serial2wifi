@@ -31,7 +31,7 @@ int serbridgeInMCUFlashing(void){return 0;}
 bool serialInputPending(void){return false;}
 uint8_t serbridge_client_count(void){return clients;}
 int cgiUploadFirmware(HttpdConnData *c){(void)c;uploads++;return HTTPD_CGI_DONE;}
-int cgiRebootFirmware(HttpdConnData *c){(void)c;activations++;return HTTPD_CGI_DONE;}
+int cgiRebootFirmware(HttpdConnData *c,const char *candidate){(void)c;assert(!strcmp(candidate,"abcdef0123456789"));activations++;return HTTPD_CGI_DONE;}
 bool flashRegionContains(FlashRegion r,uint32_t a,uint32_t n){assert(r==FLASH_REGION_PAGES);return n&&a>=FLASH_PAGES_START&&a-FLASH_PAGES_START<=sizeof memory&&n<=sizeof memory-(a-FLASH_PAGES_START);}
 int spi_flash_read(uint32_t a,void *p,unsigned n){assert(!(a&3)&&!(n&3)&&flashRegionContains(FLASH_REGION_PAGES,a,n));memcpy(p,memory+a-FLASH_PAGES_START,n);return 0;}
 bool flashRegionErase(FlashRegion r,uint32_t a){assert(flashRegionContains(r,a,4096));memset(memory+a-FLASH_PAGES_START,255,4096);clears++;return true;}
@@ -59,7 +59,8 @@ int main(void){
  clients=1;request(apiFirmwareUpload,"binary");assert(code==409&&!uploads);clients=0;
  request(apiFirmwareUpload,"binary");assert(uploads==1);
  request(apiFirmwareActivate,"action=wrong");assert(code==422&&!activations);
- request(apiFirmwareActivate,"action=activate_firmware");assert(activations==1);
+ request(apiFirmwareActivate,"action=activate_firmware");assert(code==422&&!activations);
+ request(apiFirmwareActivate,"action=activate_firmware&candidate=abcdef0123456789");assert(activations==1);
 #ifdef WEBSERVER
  memset(memory,255,sizeof memory);assert(request(apiPagesInfo,NULL)==200);printf("invalid\t%s\n",output);
  assert(request(apiPagesClear,"action=remove_all_pages")==200&&clears==1);printf("empty\t%s\n",output);

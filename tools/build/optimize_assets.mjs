@@ -16,7 +16,9 @@ await mkdir(out,{recursive:true});
 await build({entryPoints:[join(source,'app.js')],outdir:out,bundle:true,format:'esm',minify:true,target:'es2020',charset:'utf8',legalComments:'inline',external:['./xterm.js']});
 // Finish optimization before hashing so each asset URL identifies its bytes.
 const app=join(out,'app.js');await writeFile(app,(await minify(await readFile(app,'utf8'),{module:true,compress:{passes:3},mangle:true,format:{comments:/^!|@license|@preserve/}})).code+'\n');
-const terminal=await minify(await readFile(join(vendor,'xterm.js'),'utf8'),{compress:{passes:3},mangle:true,format:{comments:/^!|@license|@preserve/}});
+// Only shorten internal fields of the pinned xterm bundles. Keep quoted keys
+// and the public API stable for the separately bundled terminal adapter.
+const terminal=await minify(await readFile(join(vendor,'xterm.js'),'utf8'),{compress:{passes:3},mangle:{properties:{regex:/^_[a-zA-Z]/,keep_quoted:true}},format:{comments:/^!|@license|@preserve/}});
 await writeFile(join(out,'xterm.js'),terminal.code+'\n');
 for(const name of ['style.css','xterm.css'])await writeFile(join(out,name),(await transform(await readFile(join(name==='xterm.css'?vendor:source,name),'utf8'),{loader:'css',minify:true,legalComments:'inline'})).code);
 // Content-address the complete module/CSS set. An old tab cannot accidentally

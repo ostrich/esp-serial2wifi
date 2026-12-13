@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify USB flashing decisions and protected defaults without invoking esptool."""
 
+import subprocess
 import contextlib, hashlib, importlib.util, io, json, sys, tempfile
 from pathlib import Path
 from unittest.mock import patch
@@ -40,12 +41,17 @@ with tempfile.TemporaryDirectory(dir=out) as folder:
     metadata = images / "release-manifest.json"
     metadata.write_text(json.dumps(manifest))
 
-    def run(args):
+    def run(args, size="4MB", rc=0):
         calls = []
+
+        def execute(command, **kw):
+            calls.append(command)
+            return subprocess.CompletedProcess(command, rc, f"Detected flash size: {size}\n", "")
+
         failed = False
         with (
             patch("sys.argv", ["flash_serial.py", *args]),
-            patch("subprocess.run", side_effect=lambda command, **kw: calls.append(command)),
+            patch("subprocess.run", side_effect=execute),
             contextlib.redirect_stdout(io.StringIO()),
             contextlib.redirect_stderr(io.StringIO()),
         ):
@@ -59,13 +65,21 @@ with tempfile.TemporaryDirectory(dir=out) as folder:
     failed, calls = run(["--port", "fixture-port"])
     assert not failed and len(calls) == 1 and "erase-flash" not in calls[0]
     failed, calls = run(["--port", "fixture-port", "--factory"])
-    assert not failed and len(calls) == 2 and calls[0][-1] == "erase-flash"
-    assert calls[1][calls[1].index("--flash-freq") + 1] == "40m"
     assert (
-        "0x3fc000" in calls[1]
-        and "0x3fe000" in calls[1]
-        and "0x1000" in calls[1]
-        and "0x0" in calls[1]
+        not failed
+        and len(calls) == 3
+        and calls[0][-1] == "flash-id"
+        and calls[1][-1] == "erase-flash"
+    )
+    for size, rc in [("512KB", 0), ("Unknown", 0), ("4MB", 1)]:
+        refused, attempts = run(["--port", "fixture-port", "--factory"], size, rc)
+        assert refused and len(attempts) == 1 and attempts[0][-1] == "flash-id"
+    assert calls[2][calls[2].index("--flash-freq") + 1] == "40m"
+    assert (
+        "0x3fc000" in calls[2]
+        and "0x3fe000" in calls[2]
+        and "0x1000" in calls[2]
+        and "0x0" in calls[2]
     )
     assert (
         run(["--port", "fixture-port", "--slot", "2"])[0]
@@ -86,7 +100,7 @@ with tempfile.TemporaryDirectory(dir=out) as folder:
     (root / "release-manifest.json").write_bytes(metadata.read_bytes())
     metadata.unlink()
     failed, calls = run(["--port", "fixture-port", "--factory"])
-    assert not failed and len(calls) == 2 and str(root / "boot_v1.6.bin") in calls[1]
+    assert not failed and len(calls) == 3 and str(root / "boot_v1.6.bin") in calls[2]
     print(
         "PASS USB CLI: explicit port, app-only preservation, factory addresses, pre-erase hash refusal and standalone release layout"
     )

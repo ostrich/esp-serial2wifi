@@ -89,6 +89,8 @@ CFLAGS	+= -MMD -MP -Os -ggdb -std=c99 -Werror -Wpointer-arith -Wundef -Wall -Wl,
 
 # linker flags used to generate the main object file
 LDFLAGS		= -nostdlib -Wl,--no-check-sections -u call_user_start1 -Wl,-static -Wl,--gc-sections
+# Keep SDK callbacks even when the SDK archive has no direct reference.
+LDFLAGS += -u user_rf_pre_init -u user_rf_cal_sector_set
 
 # linker script used for the above linker step
 LD_SCRIPT1	:= build/app1.ld
@@ -243,14 +245,10 @@ $(BUILD_BASE)/espfs_img.o: build/ui_identity.h build/espfs.img
 
 # edit the loader script to add the espfs section to the end of irom with a 4 byte alignment.
 # we also adjust the sizes of the segments 'cause we need more irom0
-build/app1.ld: $(SDK_LDDIR)/eagle.app.v6.new.1024.app1.ld
-	$(Q) sed -e '/\.irom\.text/{' -e 'a . = ALIGN (4);' -e 'a *(.espfs)' -e '}'  \
+$(LD_SCRIPT1) $(LD_SCRIPT2): build/app%.ld: $(SDK_LDDIR)/eagle.app.v6.new.1024.app%.ld mk/firmware.mk
+	$(Q) sed -e '/\.irom\.text/{' -e 'a *(.irom0.fn.*)' -e 'a . = ALIGN (4);' -e 'a *(.espfs)' -e '}'  \
 		-e '/^  irom0_0_seg/ s/6B000/7C000/' \
-		$(SDK_LDDIR)/eagle.app.v6.new.1024.app1.ld >$@
-build/app2.ld: $(SDK_LDDIR)/eagle.app.v6.new.1024.app2.ld
-	$(Q) sed -e '/\.irom\.text/{' -e 'a . = ALIGN (4);' -e 'a *(.espfs)' -e '}'  \
-		-e '/^  irom0_0_seg/ s/6B000/7C000/' \
-		$(SDK_LDDIR)/eagle.app.v6.new.1024.app2.ld >$@
+		$< >$@
 
 release: all
 	$(Q) $(PYTHON) tools/build/package_release.py --sdk "$(SDK_BASE)"

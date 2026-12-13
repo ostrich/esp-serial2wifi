@@ -39,7 +39,8 @@ FlashConfig flashConfig;
 static int8_t mcu_reset_pin=-1,mcu_isp_pin=-1;
 static uint8_t in_mcu_flashing;
 static unsigned char response[128],raw[128];static unsigned used,rawUsed,writes,formats,baudCalls,lastBaud,registerBits;
-static bool failSave,pauseResponse,failResponse;
+static bool failSave,pauseResponse,failResponse,draining;
+static bool serialInputPending(void){return draining;}
 static int espbuffsend(serbridgeConnData *c,const char *p,uint16 n){if(pauseResponse)c->tx_recovering=true;if(failResponse)c->tx_failed=true;assert(used+n<=sizeof response);memcpy(response+used,p,n);used+=n;return 0;}
 bool configSave(void){writes++;return !failSave;}
 void uart0_config(uint8_t b,uint8_t p,uint8_t s){registerBits=CALC_UARTMODE(b,p,s);formats++;}
@@ -89,6 +90,10 @@ int main(int argc,char **argv){
  serbridgeConnData a={0},b={0};flashConfig.baud_rate=115200;flashConfig.data_bits=EIGHT_BITS;flashConfig.parity=NONE_BITS;flashConfig.stop_bits=ONE_STOP_BIT;
  unsigned char negotiation[]={IAC,DO,ComPortOpt};telnetUnwrap(&a,negotiation,3);assert(used==3&&response[1]==WILL&&!rawUsed);used=0;
  negotiation[1]=WONT;telnetUnwrap(&a,negotiation,3);assert(!used&&!rawUsed&&a.telnet_state==TN_normal);
+ unsigned char delayed[16],none=1;unsigned size=packet(delayed,3,&none,1);
+ draining=true;assert(telnetUnwrap(&a,delayed,size)==4&&!writes&&!formats);
+ draining=false;assert(telnetUnwrap(&a,delayed+4,size-4)==size-4);expect(3,1);
+ writes=formats=0;
  setting(&a,3,0);expect(3,1);assert(!writes&&!formats);
  setting(&a,3,2);expect(3,2);assert(flashConfig.parity==ODD_BITS&&formats==1&&(registerBits&3)==3);
  setting(&a,3,3);expect(3,3);assert(flashConfig.parity==EVEN_BITS&&(registerBits&3)==2);

@@ -24,8 +24,8 @@ static unsigned transfer(uint8_t *data,unsigned size,unsigned slot,unsigned stop
  for(unsigned offset=0;offset<size&&offset<stop;offset+=1024){p.buff=(char *)data+offset;p.received=offset+1024;int r=cgiUploadFirmware(&c);if(r==HTTPD_CGI_DONE)break;}
  if(expected)assert(c.code==expected);else assert(!c.code&&active_upload);
  protected(slot);
- if(expected==200){assert(verified_slot==(int)slot);assert(!memcmp(memory+(slot?FLASH_APP2_START:FLASH_APP1_START),data+1024,le32(data+8)));cgiRebootFirmware(&c);assert(c.code==200&&scheduled==1&&upgrade_flag==2);current_slot=slot;assert(uiStorageMount());EspFsFile *f=espFsOpen(firmwareFsCtx,"index.html");assert(f);char chunk[511];assert(espFsRead(f,chunk,sizeof chunk)>0&&(uint8_t)chunk[0]==31&&(uint8_t)chunk[1]==139);while(espFsRead(f,chunk,sizeof chunk)>0){}espFsClose(f);}
- else {assert(verified_slot==-1);cgiRebootFirmware(&c);assert(c.code==409&&!scheduled);}
+ if(expected==200){assert(verified_slot==(int)slot);assert(!memcmp(memory+(slot?FLASH_APP2_START:FLASH_APP1_START),data+1024,le32(data+8)));cgiRebootFirmware(&c,receipt);assert(c.code==200&&scheduled==1&&upgrade_flag==2);current_slot=slot;assert(uiStorageMount());EspFsFile *f=espFsOpen(firmwareFsCtx,"index.html");assert(f);char chunk[511];assert(espFsRead(f,chunk,sizeof chunk)>0&&(uint8_t)chunk[0]==31&&(uint8_t)chunk[1]==139);while(espFsRead(f,chunk,sizeof chunk)>0){}espFsClose(f);}
+ else {assert(verified_slot==-1);cgiRebootFirmware(&c,receipt);assert(c.code==409&&!scheduled);}
  abort_upload(&c);protected(slot);return slot?FLASH_UI2_START:FLASH_UI1_START;
 }
 static uint8_t *load(const char *path,unsigned *size){FILE *f=fopen(path,"rb");assert(f);fseek(f,0,SEEK_END);*size=ftell(f);rewind(f);uint8_t *data=malloc(*size);assert(data&&fread(data,1,*size,f)==*size);fclose(f);return data;}
@@ -52,7 +52,7 @@ int main(int argc,char **argv){assert(argc==3);unsigned n[2];uint8_t *data[2]={l
  // Hard reset loses in-RAM upload state without running abort cleanup.
  reset();begin(&c,&p,data[1],n[1]);unsigned cut=1024+((le32(data[1]+8)+1023)&~1023U)+1024;
  for(unsigned at=0;at<cut;at+=1024){p.buff=(char *)data[1]+at;p.received=at+1024;assert(cgiUploadFirmware(&c)==HTTPD_CGI_MORE);}
- assert(active_upload);test_free(active_upload);active_upload=NULL;c.cgiPrivData=NULL;verified_slot=-1;operationOwner=NULL;cgiRebootFirmware(&c);assert(c.code==409&&!scheduled);protected(1);current_slot=1;assert(!uiStorageMount());
+ assert(active_upload);test_free(active_upload);active_upload=NULL;c.cgiPrivData=NULL;verified_slot=-1;operationOwner=NULL;cgiRebootFirmware(&c,receipt);assert(c.code==409&&!scheduled);protected(1);current_slot=1;assert(!uiStorageMount());
  reset();begin(&c,&p,data[1],n[1]);cgiUploadFirmware(&c);current_slot=1;p.buff=(char *)data[1]+1024;p.received=2048;cgiUploadFirmware(&c);assert(c.code==409&&!writes&&!erases);abort_upload(&c);
  free(data[0]);free(data[1]);puts("PASS SHA-256, matched banks/both slots, interruption, protected data, malformed/corrupt packages, write faults, OOM and activation guards");}
 """

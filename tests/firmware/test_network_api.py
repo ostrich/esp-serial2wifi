@@ -25,7 +25,7 @@ static bool ipOkay(void){return ++ipCalls!=failIPAt;}
 static struct station_config sta;
 static struct softap_config ap;
 static int code,queries,writes,pauses,resumes,disconnects;
-static bool failSave,failSDK,failReadback,failAlloc,radioStarting,inSDKCallback;
+static bool failRestore,failSave,failSDK,failReadback,failAlloc,radioStarting,inSDKCallback;
 static scan_done_cb_t scanCallback;
 static char output[2601];static size_t used;
 static char contentType[80]="application/x-www-form-urlencoded;charset=UTF-8",guard[8]="1";
@@ -36,6 +36,7 @@ void httpdHeader(HttpdConnData *c,const char *a,const char *b){(void)c;(void)a;(
 void httpdEndHeaders(HttpdConnData *c){(void)c;}
 int httpdGetHeader(HttpdConnData *c,char *key,char *out,int n){(void)c;snprintf(out,n,"%s",!strcmp(key,"Content-Type")?contentType:guard);return strlen(out);}
 int espconn_disconnect(struct espconn *c){(void)c;disconnects++;return 0;}
+uint8_t wifi_get_opmode_default(void){return mode;}
 uint8_t wifi_get_opmode(void){queries++;return mode;}
 bool wifi_set_opmode(uint8_t v){writes++;if(failSDK)return false;mode=v;return true;}
 bool wifi_set_opmode_current(uint8_t v){assert(!inSDKCallback);writes++;if(failSDK)return false;if(v!=mode)radioStarting=true;mode=v;return true;}
@@ -43,7 +44,7 @@ bool wifi_station_get_config(struct station_config *v){queries++;*v=sta;return t
 bool wifi_station_get_config_default(struct station_config *v){*v=sta;return !failReadback;}
 bool wifi_softap_get_config(struct softap_config *v){queries++;*v=ap;return true;}
 bool wifi_softap_get_config_default(struct softap_config *v){*v=ap;return !failReadback;}
-bool wifi_station_set_config(struct station_config *v){writes++;sta=*v;return !failSDK;}
+bool wifi_station_set_config(struct station_config *v){writes++;if(failRestore&&!strcmp((char*)v->ssid,"old"))return false;sta=*v;return !failSDK;}
 bool wifi_softap_set_config(struct softap_config *v){writes++;if(radioStarting)return false;ap=*v;return !failSDK;}
 bool wifi_station_set_hostname(char *v){(void)v;writes++;return !failSDK;}
 bool wifi_station_disconnect(void){writes++;return !failSDK;}
@@ -62,7 +63,8 @@ bool wifi_softap_dhcps_start(void){if(!ipOkay())return false;dhcps=true;return t
 bool wifi_softap_get_dhcps_lease(struct dhcps_lease *v){if(!ipOkay()||(!dhcps&&!apLease.enable))return false;v->start_ip=apLease.start_ip;v->end_ip=apLease.end_ip;return true;}
 bool wifi_softap_set_dhcps_lease(struct dhcps_lease *v){assert(!dhcps);if(!ipOkay())return false;apLease=*v;return true;}
 void espconn_dns_setserver(uint8_t i,ip_addr_t *v){(void)i;(void)v;writes++;}
-bool configSave(void){writes++;return !failSave;}
+static unsigned savedIP;
+bool configSave(void){writes++;if(!failSave)savedIP=flashConfig.staticip;return !failSave;}
 void wifiNetworkPause(void){pauses++;}
 void wifiNetworkResume(void){resumes++;}
 void os_timer_disarm(ETSTimer *t){t->armed=false;}
@@ -121,6 +123,12 @@ int main(void){
  assert(request(apiNetwork,NULL)==200&&!strstr(output,"correct horse"));
  setup();failSave=true;flashConfig.staticip=123;assert(request(apiNetworkStation,stationBody)==202);applyAll();
  assert(change.state==OP_FAILED&&mode==2&&flashConfig.staticip==123&&!strcmp((char*)sta.ssid,"old"));
+ setup();failSDK=true;savedIP=flashConfig.staticip=123;assert(request(apiNetworkStation,stationBody)==202);applyAll();
+ assert(change.state==OP_FAILED&&savedIP==123&&flashConfig.staticip==123&&!strcmp((char*)sta.ssid,"old"));
+ setup();autoconnect=0;failSave=true;savedIP=flashConfig.staticip=123;assert(request(apiNetworkStation,stationBody)==202);applyAll();
+ assert(!autoconnect&&mode==2&&savedIP==123&&!strcmp((char*)sta.password,"SECRET-STA"));autoconnect=1;
+ setup();failRestore=failSave=true;assert(request(apiNetworkStation,stationBody)==202);applyAll();
+ assert(change.state==OP_FAILED&&!strcmp(change.error,"station_rollback_failed"));failRestore=false;
  setup();failSDK=true;assert(request(apiNetworkAP,apBody)==202);applyAll();assert(change.state==OP_FAILED);
  setup();failReadback=true;assert(request(apiNetworkAP,apBody)==202);applyAll();assert(change.state==OP_FAILED);
  setup();assert(request(apiNetworkAP,apBody)==202);applyAll();assert(change.state==OP_APPLIED&&mode==2&&ap.channel==6&&ap.max_connection==4);
@@ -134,7 +142,9 @@ int main(void){
  fire(&expireTimer);assert(!scanResults&&scanCount==0);
  assert(request(apiNetworkScan,"action=start")==202);fire(&scanStartTimer);fire(&scanTimer);assert(!scanResults&&mode==3&&scanPending&&!strcmp(scanState,"failed"));
  assert(request(apiNetworkScan,"action=start")==409);assert(request(apiNetworkAP,apBody)==409);
- completeScan(entries,OK);fire(&scanFinishTimer);assert(!scanPending&&!strcmp(scanState,"failed")&&mode==2);
+ assert(!deviceOperationBusy()&&deviceOperationBegin(&connection));
+ completeScan(entries,OK);fire(&scanFinishTimer);assert(scanPending&&mode==3&&deviceOperationOwned(&connection));
+ deviceOperationEnd(&connection);fire(&scanFinishTimer);assert(!scanPending&&!strcmp(scanState,"failed")&&mode==2);
  setup();failAlloc=true;assert(request(apiNetworkScan,"action=start")==503&&!scanResults);
  setup();failSDK=true;assert(request(apiNetworkScan,"action=start")==503&&!scanPending&&!scanResults);
  connection.conn=NULL;before=writes;apiNetworkAP(&connection);assert(writes==before);

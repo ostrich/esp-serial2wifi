@@ -72,7 +72,7 @@ static int ICACHE_FLASH_ATTR process(MultipartCtx *c) {
           unsigned first = i + 10, last = first;
           while (last < n && c->buffer[last] != '"')
             last++;
-          if (last == n || last == first || last - first > 255)
+          if (c->files >= MULTIPART_MAX_FILES || last == n || last == first || last - first > 255)
             return -1;
           for (unsigned k = first; k < last; k++)
             if ((unsigned char)c->buffer[k] < 32 || c->buffer[k] == 127)

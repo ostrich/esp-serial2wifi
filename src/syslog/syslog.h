@@ -74,7 +74,6 @@ enum syslog_facility {
 
 typedef struct syslog_host_t syslog_host_t;
 struct syslog_host_t {
-  uint32_t min_heap_size; // minimum allowed heap size when buffering
   ip_addr_t addr;
   uint16_t port;
 };

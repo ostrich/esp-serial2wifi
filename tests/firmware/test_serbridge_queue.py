@@ -90,6 +90,8 @@ static int espconn_disconnect(struct espconn *s){assert(s);disconnected++;return
 static void os_delay_us(unsigned n){(void)n;}
 static void serledFlash(unsigned n){(void)n;}
 static void programmingState(serbridgeConnData *c,bool on){c->programming_owned=on;}
+static bool draining;
+static bool serialInputPending(void){return draining;}
 static void uart0_tx_buffer(char *p,unsigned n){assert(uartUsed+n<=sizeof uartWire);memcpy(uartWire+uartUsed,p,n);uartUsed+=n;}
 static uint16 telnetUnwrap(serbridgeConnData *c,uint8_t *p,unsigned n){(void)c;uart0_tx_buffer((char*)p,n);return n;}
 """
@@ -139,7 +141,8 @@ static void recoveryTests(void){
  assert(c->rxbufferlen==sizeof input&&uartUsed==7&&!memcmp(uartWire,"healthy",7));os_free((c+1)->rxbuffer);(c+1)->rxbuffer=NULL;close_conn(c+1);(c+1)->conn=NULL;
  // No target reset while recovering; it executes once after recovery.
  c->programming_pending=true;unsigned before=resets;pumpUartInput(NULL);assert(resets==before&&c->programming_pending);
- credits=2144;now+=11000;drain(c);pumpUartInput(NULL);assert(resets==before+2&&!c->programming_pending&&c->programming_owned);pumpUartInput(NULL);assert(resets==before+2);os_free(c->rxbuffer);c->rxbuffer=NULL;close_conn(c);
+ credits=2144;now+=11000;drain(c);draining=true;pumpUartInput(NULL);assert(c->programming_pending&&resets==before);
+ draining=false;pumpUartInput(NULL);assert(resets==before+2&&!c->programming_pending&&c->programming_owned);pumpUartInput(NULL);assert(resets==before+2);os_free(c->rxbuffer);c->rxbuffer=NULL;close_conn(c);
  // Low heap enters recovery early; a separate resume threshold prevents flapping.
  init(c,&s);credits=0;assert(!espbuffsend(c,(char*)output,64));heap=3000;pumpUartInput(NULL);assert(c->tx_recovering);
  heap=6000;pumpUartInput(NULL);assert(c->tx_recovering);heap=64000;pumpUartInput(NULL);assert(!c->tx_recovering);credits=2144;drain(c);close_conn(c);

@@ -40,18 +40,16 @@ export function decodeCapture(v) {
     !(v.reason === null || v.reason === "gap" ? integer(v.lost) : v.lost === null)
   )
     throw new Error("Invalid capture response");
-  const bytes = Uint8Array.from(atob(v.data), (c) => c.charCodeAt(0));
+  let bytes;
+  if (Uint8Array.fromBase64) bytes = Uint8Array.fromBase64(v.data);
+  else {
+    const raw = atob(v.data);
+    bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  }
   if (bytes.length !== (v.end - v.start) >>> 0 || bytes.length > 1023)
     throw new Error("Capture byte count mismatch");
   return bytes;
-}
-export function validCapture(v) {
-  try {
-    decodeCapture(v);
-    return true;
-  } catch (_) {
-    return false;
-  }
 }
 export class CaptureLog {
   constructor({ maxBytes = 1048576, maxLines = 10000 } = {}) {
@@ -74,7 +72,21 @@ export class CaptureLog {
     this.skipLF = false;
   }
   get hex() {
-    return this.hexChunks.map((c) => c.text).join("");
+    // Format each retained packet only on first display in hex mode.
+    return this.hexChunks
+      .map((chunk) => {
+        if (chunk.raw) {
+          const bytes = chunk.raw;
+          chunk.text = Array.from(
+            bytes,
+            (b, i) =>
+              b.toString(16).padStart(2, "0") + ((i + 1) % 16 && i + 1 < bytes.length ? " " : "\n")
+          ).join("");
+          chunk.raw = null;
+        }
+        return chunk.text;
+      })
+      .join("");
   }
   get text() {
     return this.chunks.map((c) => c.text).join("");
@@ -101,11 +113,22 @@ export class CaptureLog {
       this.trimmedLines += c.lines;
     }
   }
-  ingest(v) {
-    const bytes = decodeCapture(v),
-      prior = this.cursor;
+  // Diagnostics returns text-only overlapping snapshots. Serial returns deltas.
+  ingest(v, { snapshot = false } = {}) {
+    let bytes = decodeCapture(v);
+    const prior = this.cursor;
+    if (snapshot && prior && prior.boot === v.boot) {
+      const seen = (prior.end - v.start) >>> 0;
+      if (seen <= bytes.length) {
+        bytes = bytes.subarray(seen);
+        v = { ...v, start: prior.end };
+      } else {
+        v = { ...v, reason: "gap", lost: (v.start - prior.end) >>> 0 };
+      }
+    }
     const reset = prior && (prior.boot !== v.boot || prior.epoch !== v.epoch);
     const discontinuity = reset || v.reason !== null || (prior && prior.end !== v.start);
+    if (!discontinuity && !bytes.length && prior) return false;
     if (discontinuity) {
       this.decoder = new TextDecoder();
       this.skipLF = false;
@@ -118,17 +141,14 @@ export class CaptureLog {
               ? "ESP Serial2WiFi restarted"
               : "Capture cursor changed; intervening bytes are unavailable";
       this.append("\n[" + message + "]\n");
-      this.hexChunks.push({ text: "\n[" + message + "]\n", bytes: 0, lines: 3 });
-      this.hexLines += 3;
+      if (!snapshot) {
+        this.hexChunks.push({ text: "\n[" + message + "]\n", bytes: 0, lines: 3 });
+        this.hexLines += 3;
+      }
     }
-    if (bytes.length) {
-      let hex = "";
-      for (let i = 0; i < bytes.length; i += 16)
-        hex +=
-          Array.from(bytes.slice(i, i + 16), (b) => b.toString(16).padStart(2, "0")).join(" ") +
-          "\n";
+    if (!snapshot && bytes.length) {
       const lines = Math.ceil(bytes.length / 16);
-      this.hexChunks.push({ text: hex, bytes: bytes.length, lines });
+      this.hexChunks.push({ raw: bytes, bytes: bytes.length, lines });
       this.hexBytes += bytes.length;
       this.hexLines += lines;
     }
@@ -141,24 +161,22 @@ export class CaptureLog {
       this.hexLines -= c.lines;
       this.hexTrimmedBytes += c.bytes;
     }
-    let text = "";
-    for (const c of this.decoder.decode(bytes, { stream: true })) {
-      if (c === "\n" && this.skipLF) {
-        this.skipLF = false;
-        continue;
-      }
-      this.skipLF = c === "\r";
-      const n = c.codePointAt(0);
-      text +=
-        c === "\r"
-          ? "\n"
-          : (n < 32 && c !== "\n" && c !== "\t") || n === 127
-            ? "[0x" + n.toString(16).padStart(2, "0") + "]"
-            : c;
+    let text = this.decoder.decode(bytes, { stream: true });
+    if (text) {
+      const skip = this.skipLF && text.startsWith("\n");
+      this.skipLF = text.endsWith("\r");
+      if (skip) text = text.slice(1);
+      this.append(
+        text
+          .replace(/\r\n?/g, "\n")
+          .replace(
+            /[\x00-\x08\x0b-\x1f\x7f]/g,
+            (c) => "[0x" + c.charCodeAt(0).toString(16).padStart(2, "0") + "]"
+          )
+      );
     }
-    this.append(text);
     this.cursor = { boot: v.boot, epoch: v.epoch, end: v.end };
-    return bytes.length;
+    return !!(discontinuity || bytes.length);
   }
 }
 export function commandBody(text, suffix = "none", format = "text") {

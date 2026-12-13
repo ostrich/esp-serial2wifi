@@ -49,6 +49,24 @@ def main():
         for filename, info in m["system_images"].items():
             if hashlib.sha256((sdk_bin / filename).read_bytes()).hexdigest() != info["sha256"]:
                 p.error("Pinned SDK file differs: " + filename)
+        probe = subprocess.run(
+            command + ["--after", "no-reset", "flash-id"], capture_output=True, text=True
+        )
+        if probe.returncode:
+            p.error(
+                "Flash identification failed before erase: "
+                + (probe.stderr or probe.stdout).strip()
+            )
+        sizes = [
+            line.split(":", 1)[1].strip()
+            for line in probe.stdout.splitlines()
+            if line.startswith("Detected flash size:")
+        ]
+        target = m["geometry"]["target"]
+        if sizes != [target]:
+            p.error(
+                f"Expected {target} flash, detected {', '.join(sizes) or 'unknown'}. Nothing erased."
+            )
         print("Erasing all flash, including saved configuration and custom pages.", flush=True)
         subprocess.run(command + ["erase-flash"], check=True)
         writes = [

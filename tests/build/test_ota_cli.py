@@ -23,6 +23,7 @@ for mode in (
     "initial_malformed",
     "upload_reject",
     "upload_disconnect",
+    "bad_receipt",
     "activation_reject",
     "activation_ambiguous",
     "same_slot",
@@ -50,8 +51,14 @@ for mode in (
                         raise urllib.error.HTTPError(path, 409, "busy", {}, None)
                     if mode == "upload_disconnect":
                         raise OSError("Connection lost")
+                    if mode == "bad_receipt":
+                        return io.BytesIO(b"invalid")
+                    if mode == "success":
+                        return io.BytesIO(b"abcdef0123456789")
                 elif path.endswith("/activate"):
-                    assert request.data == b"action=activate_firmware"
+                    assert request.data == b"action=activate_firmware" + (
+                        b"&candidate=abcdef0123456789" if mode == "success" else b""
+                    )
                     if mode == "activation_reject":
                         raise urllib.error.HTTPError(path, 409, "busy", {}, None)
                     state["activated"] = True
@@ -118,6 +125,7 @@ for mode in (
                 "initial_malformed",
                 "upload_reject",
                 "upload_disconnect",
+                "bad_receipt",
             )
             else 1
         ), mode

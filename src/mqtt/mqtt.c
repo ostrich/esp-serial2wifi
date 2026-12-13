@@ -358,7 +358,11 @@ static void ICACHE_FLASH_ATTR mqtt_timer(void *arg) {
     }
 
     // check whether we need to send a keep-alive message
-    if (client->keepAliveTick > 0 && --client->keepAliveTick == 0) {
+    if (!client->keepAliveAckTick && client->keepAliveTick > 0 && --client->keepAliveTick == 0) {
+      if (client->sending) {
+        client->keepAliveTick = 1;
+        return;
+      }
       // timeout: we need to send a ping message
       //DBG_MQTT("MQTT: Send keepalive\n");
       mqtt_msg_pingreq(&client->mqtt_connection);
@@ -372,8 +376,6 @@ static void ICACHE_FLASH_ATTR mqtt_timer(void *arg) {
       buf->filled = client->mqtt_connection.message.length;
       client->msgQueue = PktBuf_Unshift(client->msgQueue, buf);
       mqtt_send_message(client);
-      client->keepAliveTick = client->connect_info.keepalive;
-      client->keepAliveAckTick = client->sendTimeout;
     }
 
     break;
@@ -518,7 +520,9 @@ static void ICACHE_FLASH_ATTR mqtt_send_message(MQTT_Client *client) {
                   msg_type == MQTT_MSG_TYPE_SUBSCRIBE || msg_type == MQTT_MSG_TYPE_UNSUBSCRIBE ||
                   msg_type == MQTT_MSG_TYPE_PINGREQ;
   if (msg_type == MQTT_MSG_TYPE_PINGREQ) {
-    client->pending_buffer = NULL; // we don't need to rexmit this one
+    // A ping may overlap an outstanding QoS exchange. It owns only
+    // sending_buffer and has an independent PINGRESP deadline.
+    client->keepAliveAckTick = client->sendTimeout;
     client->sending_buffer = buf;
   } else if (needsAck) {
     client->pending_buffer = buf; // remeber for rexmit on disconnect/reconnect
@@ -741,6 +745,7 @@ void ICACHE_FLASH_ATTR MQTT_Connect(MQTT_Client *client) {
   espconn_regist_connectcb(client->pCon, mqtt_tcpclient_connect_cb);
   espconn_regist_reconcb(client->pCon, mqtt_tcpclient_recon_cb);
   client->connState = TCP_CONNECTING;
+  client->keepAliveAckTick = 0;
   client->timeoutTick = 20;
   client->sending = false;
   client->in_buffer_filled = 0;

@@ -288,7 +288,9 @@ export class NetworkTransaction extends EventTarget {
           this.latest = null;
           this.stage(
             "rejected",
-            "The device could not finish applying the change. Some settings may have changed; reload them before retrying."
+            c.operation.error === "station_rollback_failed"
+              ? "The change failed and the previous station settings could not be fully restored. Reconnect and check the network settings."
+              : "The device could not finish applying the change. Some settings may have changed; reload them before retrying."
           );
           throw new Error("Apply failed");
         }

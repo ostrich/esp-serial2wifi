@@ -203,6 +203,16 @@ static void ICACHE_FLASH_ATTR apply(void *unused) {
     return;
   }
   if (change.kind == CHANGE_STATION) {
+    // Commit application IP settings only after the SDK accepts and reads
+    // back the station. Restore both sides on a synchronous failure.
+    struct station_config previous, readback;
+    uint8_t mode = wifi_get_opmode(), savedMode = wifi_get_opmode_default();
+    uint8_t autoConnect = wifi_station_get_auto_connect();
+    change.error = "sdk_change_failed";
+    if (!wifi_station_get_config_default(&previous) || !wifi_set_opmode_current(3)) {
+      finishChange(false);
+      return;
+    }
     uint32_t old[] = {flashConfig.staticip, flashConfig.netmask, flashConfig.gateway,
                       flashConfig.network_dns1, flashConfig.network_dns2};
     flashConfig.staticip = change.ip[0];
@@ -210,29 +220,39 @@ static void ICACHE_FLASH_ATTR apply(void *unused) {
     flashConfig.gateway = change.ip[2];
     flashConfig.network_dns1 = change.ip[3];
     flashConfig.network_dns2 = change.ip[4];
-    if (!configSave()) {
+    struct station_config *next = &change.config.station;
+    okay = wifi_station_disconnect() && wifiRecoveryBegin() && wifi_station_set_config(next) &&
+           applyIP() && wifi_set_opmode(3) && wifi_station_set_auto_connect(1) &&
+           wifi_station_connect() && wifi_station_get_config_default(&readback) &&
+           !os_memcmp(readback.ssid, next->ssid, 32) &&
+           !os_memcmp(readback.password, next->password, 64) &&
+           readback.bssid_set == next->bssid_set &&
+           (!readback.bssid_set || !os_memcmp(readback.bssid, next->bssid, 6));
+    if (okay) {
+      change.error = "config_save_failed";
+      okay = configSave();
+    }
+    if (!okay) {
       flashConfig.staticip = old[0];
       flashConfig.netmask = old[1];
       flashConfig.gateway = old[2];
       flashConfig.network_dns1 = old[3];
       flashConfig.network_dns2 = old[4];
-      change.error = "config_save_failed";
-    } else {
-      change.error = "sdk_change_failed";
-      okay = wifi_set_opmode_current(3) && wifi_station_disconnect() && wifiRecoveryBegin() &&
-             wifi_station_set_config(&change.config.station) && applyIP() && wifi_set_opmode(3) &&
-             wifi_station_set_auto_connect(1) && wifi_station_connect();
-      if (okay) {
-        struct station_config readback;
-        os_memset(&readback, 0, sizeof(readback));
-        okay = wifi_station_get_config_default(&readback) &&
-               !os_memcmp(readback.ssid, change.config.station.ssid, 32) &&
-               !os_memcmp(readback.password, change.config.station.password, 64) &&
-               readback.bssid_set == change.config.station.bssid_set &&
-               (!readback.bssid_set || !os_memcmp(readback.bssid, change.config.station.bssid, 6));
-        os_memset(&readback, 0, sizeof(readback));
-      }
+      // Keep trying independent recovery steps even if one fails.
+      bool restored = wifi_station_disconnect();
+      restored &= wifi_station_set_config(&previous);
+      restored &= wifi_station_set_auto_connect(autoConnect);
+      restored &= applyIP();
+      restored &= wifi_set_opmode(savedMode);
+      if (mode != savedMode)
+        restored &= wifi_set_opmode_current(mode);
+      if ((mode & 1) && autoConnect && restored)
+        restored = wifi_station_connect();
+      if (!restored)
+        change.error = "station_rollback_failed";
     }
+    os_memset(&previous, 0, sizeof(previous));
+    os_memset(&readback, 0, sizeof(readback));
   } else if (change.kind == CHANGE_AP) {
     change.error = "ap_config_failed";
     okay = wifi_softap_set_config(&change.config.ap);
@@ -453,6 +473,11 @@ static bool ICACHE_FLASH_ATTR restoreScanMode(void) {
 }
 static void ICACHE_FLASH_ATTR scanFinish(void *unused) {
   (void)unused;
+  // A late SDK callback must not change radio mode during another operation.
+  if (!deviceOperationOwned(&scanResults) && !deviceOperationBegin(&scanResults)) {
+    os_timer_arm(&scanFinishTimer, 200, 0);
+    return;
+  }
   if (!restoreScanMode())
     scanOutcome = "failed";
   scanState = scanOutcome;
@@ -478,6 +503,9 @@ static void ICACHE_FLASH_ATTR scanTimeout(void *unused) {
    * until its callback unwinds; stopping it inside the scan callback can leave
    * the SDK's queued channel builder with a freed station pointer. */
   wifi_station_disconnect();
+  // Quarantine only radio mutations until the SDK callback returns. Other
+  // controls, including an explicit restart, must remain usable without it.
+  deviceOperationEnd(&scanResults);
 }
 static void ICACHE_FLASH_ATTR scanDone(void *arg, STATUS status) {
   bool timedOut = os_strcmp(scanState, "scanning") != 0;

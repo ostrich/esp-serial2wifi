@@ -95,7 +95,7 @@ static bool system_partition_table_regist(const partition_item_t *p,uint32_t n,u
         includes
         + r"""
 static void fixture(const char *user,const char *password) {
- memset(flash,255,sizeof flash); FlashFull f={0}; f.fc=flashDefault;
+ memset(flash,255,sizeof flash); FlashFull f={0}; configDefaults(&f.fc);
  f.fc.seq=10; f.fc.magic=FLASH_MAGIC;
  strcpy(f.fc.hostname,"before");
  strcpy(f.fc.mqtt_username,user);
@@ -103,7 +103,36 @@ static void fixture(const char *user,const char *password) {
  f.fc.crc=0; f.fc.crc=crc16_data((unsigned char *)&f,sizeof f,0);
  memcpy(flash+0x7e000,&f,sizeof f); memcpy(flash+0x7f000,&f,sizeof f);
 }
+static const FlashConfig defaults = {
+    .seq = 33,
+    .reset_pin = MCU_RESET_PIN,
+    .isp_pin = MCU_ISP_PIN,
+    .conn_led_pin = LED_CONN_PIN,
+    .ser_led_pin = LED_SERIAL_PIN,
+    .baud_rate = 115200,
+    .hostname = "esp-serial2wifi\0",
+    .netmask = 0x00ffffff,
+    .log_mode = 1, // debug UART off; ROM boot output cannot be suppressed
+    .mqtt_timeout = 2,
+    .mqtt_clean_session = 1,
+    .mqtt_port = 1883,
+    .mqtt_keepalive = 60,
+    .rx_pullup = 1,
+    .syslog_minheap = 8192,
+    .syslog_filter = 7,
+    .syslog_showtick = 1,
+    .mdns_enable = 1,
+    .mdns_servername = "http\0",
+    .data_bits = EIGHT_BITS,
+    .parity = NONE_BITS,
+    .stop_bits = ONE_STOP_BIT,
+    .uart_format_version = 1,
+};
 int main(void) {
+ FlashConfig actual;
+ memset(&actual, 0xff, sizeof actual);
+ configDefaults(&actual);
+ assert(!memcmp(&actual, &defaults, sizeof actual));
  fixture("current-user","current-password"); assert(configRestore());
  assert(flashConfig.ap_address==0); // Zero selects the default AP address.
  flashConfig.ap_address=0xfe071e0a;assert(configSave());memset(&flashConfig,0,sizeof flashConfig);

@@ -51,6 +51,7 @@ int espconn_disconnect(struct espconn *c){(void)c;assert(failSend);disconnects++
 bool configSave(void){writes++;return !failSave;}
 void uart0_config(uint8_t b,uint8_t p,uint8_t s){assert(b==flashConfig.data_bits&&p==flashConfig.parity&&s==flashConfig.stop_bits);formats++;}
 void uart0_baud(int n){assert(n==flashConfig.baud_rate);formats++;}
+bool uart0_tx_pending(void){return room<100;}
 unsigned uart0_tx_available(void){return room;}
 void uart0_tx_buffer(char *p,uint16 n){assert(n<=room&&txlen+n<=sizeof tx);memcpy(tx+txlen,p,n);txlen+=n;}
 uint8_t serbridge_listener_mask(void){return 3;}
@@ -101,11 +102,13 @@ int main(void){
  assert(request(apiSerialSend,"hex=0")==422&&!txlen);assert(request(apiSerialSend,"hex=00zz")==422&&!txlen);
  failAlloc=true;assert(request(apiSerialSend,"hex=00")==503&&!sendBuffer);failAlloc=false;
  assert(request(apiSerialSend,"hex=000d0aff")==200&&!txlen&&sendLength==4);
- assert(request(apiSerialUART,valid)==409);assert(request(apiSerialSend,"hex=41")==409);
+ assert(request(apiSerialUART,valid)==409);assert(request(apiSerialSend,"hex=41")==429);
  room=0;fire();assert(!txlen&&sendTimer.armed);room=1;fire();assert(txlen==1&&sendTimer.armed);room=3;fire();
  assert(txlen==4&&!sendBuffer&&!memcmp(tx,"\x00\x0d\x0a\xff",4));
+ assert(serialInputPending()&&request(apiSerialUART,valid)==409);
+ assert(request(apiSerialReset,"action=reset_mcu")==409);
  assert(request(apiSerialSend,"hex=4142")==200);programmingCB=dummy;fire();assert(!sendBuffer&&sendCancelled==2&&txlen==4);programmingCB=NULL;
- assert(request(apiSerialReset,"action=reset_mcu")==409&&!resets);flashConfig.reset_pin=12;
+ room=100;assert(!serialInputPending());assert(request(apiSerialReset,"action=reset_mcu")==409&&!resets);flashConfig.reset_pin=12;
  assert(request(apiSerialReset,"action=reset_mcu")==200&&resets==1);
  console_write_char('a');assert(request(apiSerialClear,"action=clear_capture")==200);consoleCapture(&w,false,0,0,0);assert(!w.length);
 

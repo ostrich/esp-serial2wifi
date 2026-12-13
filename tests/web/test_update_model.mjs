@@ -26,6 +26,10 @@ assert.throws(() =>
   )
 );
 assert.throws(() => checkPages([{ name: "big", size: 5000 }], pages));
+const files = Array.from({ length: 256 }, (_, i) => ({ name: String(i), size: 1 }));
+const large = { ...pages, capacity_bytes: 65536 };
+assert.throws(() => checkPages(files, large));
+assert.equal(checkPages(files.slice(1), large).count, 255);
 const status = { firmware: { slot: "user2", version: "esp-serial2wifi expected" } };
 assert.equal(bootOutcome(status, 1, 2, "esp-serial2wifi expected").state, "verified");
 assert.equal(bootOutcome(status, 1, 2, "").state, "unverified");

@@ -12,7 +12,6 @@ import {
   CaptureLog,
   CommandHistory,
   commandBody,
-  validCapture,
   validSerial,
   validateUART
 } from "./serial-model.js";
@@ -459,12 +458,10 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
         signal: controller.signal,
         retries: 0,
         timeout: 4000,
-        validate: validCapture,
         operation: "/api/v1/serial/capture"
       });
       if (controller.signal.aborted || destroyed) return;
-      log.ingest(packet);
-      show();
+      if (log.ingest(packet)) show();
       failures = 0;
       retry.hidden = true;
       if (config && (config.queued_bytes > 0 || Date.now() - configReadAt > 3000))

@@ -23,6 +23,8 @@ export async function testUpdatesBrowser({ page, run, check, viewport, noOverflo
       }
       if (path === "/api/v1/firmware") return response(t.firmware);
       if (path === "/api/v1/firmware/activate") {
+        if (new URLSearchParams(opts.body).get("candidate") !== "abcdef0123456789")
+          throw Error("Missing receipt");
         t.activations++;
         if (t.failBoot) t.offline = true;
         else {
@@ -101,7 +103,8 @@ export async function testUpdatesBrowser({ page, run, check, viewport, noOverflo
                 ((f.bytes.length + 3) & ~3),
               0
             );
-        this.status = 204;
+        this.status = 200;
+        this.responseText = "abcdef0123456789";
         this.onload?.();
       }
     };

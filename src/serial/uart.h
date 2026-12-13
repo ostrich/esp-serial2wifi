@@ -20,6 +20,7 @@ void uart_init(uint32 conf0, UartBautRate uart0_br, UartBautRate uart1_br);
 // Transmit a buffer of characters on UART0
 void uart0_tx_buffer(char *buf, uint16 len);
 unsigned uart0_tx_available(void);
+bool uart0_tx_pending(void);
 
 void uart0_write_char(char c);
 STATUS uart_tx_one_char(uint8 uart, uint8 c);

@@ -81,7 +81,11 @@ typedef enum {
 #define SHMEM_ATTR
 
 #ifdef ICACHE_FLASH
-#define ICACHE_FLASH_ATTR __attribute__((section(".irom0.text")))
+// Separate flash functions so --gc-sections can discard unused code within
+// a translation unit. Xtensa pairs each .text section with its own .literal.
+#define IROM_ID_STR_(n) #n
+#define IROM_ID_STR(n) IROM_ID_STR_(n)
+#define ICACHE_FLASH_ATTR __attribute__((section(".irom0.fn." IROM_ID_STR(__COUNTER__) ".text")))
 #define ICACHE_RODATA_ATTR __attribute__((section(".irom.text")))
 #else
 #define ICACHE_FLASH_ATTR

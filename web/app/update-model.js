@@ -116,6 +116,7 @@ export function checkFirmware(bytes, info) {
 const aligned = (n) => (n + 3) & ~3;
 export function checkPages(files, info) {
   if (!files.length) throw new Error("Select at least one custom-page file.");
+  if (files.length > 255) throw new Error("Select at most 255 custom-page files.");
   let bytes = 16;
   const names = new Set();
   for (const file of files) {

@@ -458,7 +458,7 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
         body = new FormData();
         for (const file of proposed) body.append("webpage", file, file.name);
       }
-      await api.request(path + "/upload", {
+      const candidate = await api.request(path + "/upload", {
         method: "POST",
         body,
         signal,
@@ -480,7 +480,9 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
       progress.value = 1;
       transfer.textContent = "Transfer completed; device accepted the upload.";
       if (firmware) {
+        if (!/^[0-9a-f]{16}$/.test(candidate)) throw new Error("Invalid upload receipt.");
         accepted = {
+          candidate,
           before: info.active_slot,
           target: info.target_slot,
           version: expected.value.trim()
@@ -531,7 +533,7 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
     try {
       await api.request("/api/v1/firmware/activate", {
         method: "POST",
-        body: new URLSearchParams({ action: "activate_firmware" }),
+        body: new URLSearchParams({ action: "activate_firmware", candidate: activation.candidate }),
         signal,
         retries: 0,
         responseType: "text"

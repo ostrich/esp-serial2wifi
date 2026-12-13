@@ -1,5 +1,5 @@
 import { decodeCapture, terminalReplay, validSerial } from "./serial-model.js";
-import { el, hex, copy } from "./core.js";
+import { el, hex, copy, delay } from "./core.js";
 export function createTerminalConsole(api, handlers = {}) {
   let { activeChanged = () => {}, blocked = () => false } = handlers,
     attached = true;
@@ -310,21 +310,35 @@ export function createTerminalConsole(api, handlers = {}) {
     const id = generation;
     try {
       while (ready && id === generation && queue.length) {
-        const next = queue.shift();
-        queued -= next.length;
-        const start = performance.now();
-        await api.request("/api/v1/serial/send", {
-          method: "POST",
-          body: new URLSearchParams({ hex: hex(next) }),
-          retries: 0,
-          signal: controller.signal,
-          timeout: 4000,
-          validate: (v) => v?.schema === 1 && v.accepted_bytes === next.length
-        });
+        const next = queue[0];
+        const deadline = performance.now() + 12000;
+        for (let wait = 20; ; wait = Math.min(wait * 2, 250)) {
+          try {
+            await api.request("/api/v1/serial/send", {
+              method: "POST",
+              body: new URLSearchParams({ hex: hex(next) }),
+              retries: 0,
+              signal: controller.signal,
+              timeout: 4000,
+              validate: (v) => v?.schema === 1 && v.accepted_bytes === next.length
+            });
+            break;
+          } catch (error) {
+            // Only the queue-full response guarantees no bytes were accepted.
+            if (
+              id !== generation ||
+              error.status !== 429 ||
+              error.ambiguous ||
+              performance.now() >= deadline
+            )
+              throw error;
+            await delay(wait, controller.signal);
+            if (id !== generation) return;
+          }
+        }
         if (id !== generation) break;
-        await new Promise((resolve) =>
-          setTimeout(resolve, Math.max(0, next.length / 3.2 - (performance.now() - start)))
-        );
+        queue.shift();
+        queued -= next.length;
       }
     } catch (error) {
       if (id === generation)

@@ -1,6 +1,6 @@
 import { serialErrorFields, serialErrorSummary, uptime, signalText } from "./status.js";
 import { DraftForm, copy, download } from "./core.js";
-import { CaptureLog, decodeCapture } from "./serial-model.js";
+import { CaptureLog } from "./serial-model.js";
 import { el } from "./core.js";
 const integer = (v) => Number.isSafeInteger(v),
   object = (v) => v !== null && typeof v === "object",
@@ -952,34 +952,14 @@ function mountDiagnostics(container, api, notice) {
     try {
       const packet = await api.request("/api/v1/diagnostics/log", {
         signal: controller.signal,
-        retries: 0,
-        validate: (v) => {
-          try {
-            decodeCapture(v);
-            return true;
-          } catch (_) {
-            return false;
-          }
-        }
+        retries: 0
       });
       if (destroyed) return;
-      let bytes = decodeCapture(packet);
-      const previous = log.cursor;
-      if (previous && previous.boot === packet.boot) {
-        const seen = (previous.end - packet.start) >>> 0;
-        if (seen <= bytes.length) {
-          bytes = bytes.slice(seen);
-          packet.start = previous.end;
-        } else {
-          packet.reason = "gap";
-          packet.lost = (packet.start - previous.end) >>> 0;
-        }
+      if (log.ingest(packet, { snapshot: true })) {
+        const tail = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 4;
+        pre.textContent = log.text;
+        if (tail) pre.scrollTop = pre.scrollHeight;
       }
-      packet.data = btoa(String.fromCharCode(...bytes));
-      log.ingest(packet);
-      const tail = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 4;
-      pre.textContent = log.text;
-      if (tail) pre.scrollTop = pre.scrollHeight;
       logState.textContent =
         "Debug log connected." +
         (log.trimmedBytes ? " Older messages have been removed from this view." : "");

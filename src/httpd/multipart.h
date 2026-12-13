@@ -3,6 +3,9 @@
 
 #include <httpd.h>
 
+// Keep one of the 256 inventory records for the ESPFS terminator.
+#define MULTIPART_MAX_FILES 255
+
 typedef enum {
   FILE_UPLOAD_START, // multipart: uploading files started
   FILE_START,        // multipart: the start of a new file (can be more)

@@ -609,7 +609,8 @@ export const el = (tag, text = "", className = "") => {
   if (className) n.className = className;
   return n;
 };
-export const hex = (bytes) => Array.from(bytes, (n) => n.toString(16).padStart(2, "0")).join("");
+export const hex = (bytes) =>
+  bytes.toHex ? bytes.toHex() : Array.from(bytes, (n) => n.toString(16).padStart(2, "0")).join("");
 export function savePreference(name, value) {
   try {
     localStorage.setItem("esp-serial2wifi-" + name, value);

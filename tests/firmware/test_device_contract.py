@@ -67,12 +67,10 @@ assert (
 make = SourceText((ROOT / "Makefile").read_text())
 for name in ("MCU_RESET_PIN", "MCU_ISP_PIN", "LED_CONN_PIN", "LED_SERIAL_PIN"):
     assert name + " ?= -1" in make
-config = SourceText((ROOT / "src/core/config.c").read_text())
-assert config.index(".log_mode = 1") >= 0
-assert config.index('.sntp_server = "\\0"') >= 0
+# test_config.py checks the actual default config byte for byte.
 assert "CHIP_IN_HOSTNAME ?= 1" in make
 print(
-    "PASS saved settings bypass setup; default pins/debug UART/time/MQTT/SLIP do not assume local wiring/services"
+    "PASS saved settings bypass setup; default pins and hostname do not assume local wiring or a shared name"
 )
 
 OUT = ROOT / ".build-tests/project-boundary"

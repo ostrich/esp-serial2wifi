@@ -3,6 +3,7 @@
 #include "esp8266.h"
 
 #include "uart.h"
+#include "serial_api.h"
 #include "crc16.h"
 #include "serbridge.h"
 #include "sdk_rto.h"
@@ -135,7 +136,7 @@ static void ICACHE_FLASH_ATTR breakState(serbridgeConnData *conn, bool enabled) 
   if (enabled) {
     if (breakOwner && breakOwner != conn)
       return;
-    if (((READ_PERI_REG(UART_STATUS(UART0)) >> UART_TXFIFO_CNT_S) & UART_TXFIFO_CNT) != 0)
+    if (serialInputPending())
       return;
     if (flashConfig.swap_uart) {
       PIN_FUNC_SELECT(PERIPHS_IO_MUX_MTDO_U, FUNC_GPIO15);
@@ -274,6 +275,10 @@ static uint16 ICACHE_FLASH_ATTR telnetUnwrap(serbridgeConnData *conn, uint8_t *i
     if (conn->tx_failed || conn->tx_recovering)
       break;
     uint8_t c = inBuf[i];
+    // Leave an RFC2217 setting in the TCP queue until preceding bytes
+    // have reached the wire. Resume with the same parser state.
+    if (state >= TN_setControl && state <= TN_setStopSize && serialInputPending())
+      break;
     if (state == TN_setBaud) {
       if (conn->telnet_value_iac) {
         conn->telnet_value_iac = false;
@@ -614,8 +619,11 @@ static void ICACHE_FLASH_ATTR pumpUartInput(void *arg) {
       sendtxbuffer(conn); // Retry only when SDK credit checks deferred submission.
     if (conn->tx_failed || conn->tx_recovering)
       continue;
-    if (conn->conn && conn->programming_pending)
+    if (conn->conn && conn->programming_pending) {
+      if (serialInputPending())
+        continue;
       beginProgramming(conn);
+    }
     if (conn->conn == NULL || conn->rxbuffer == NULL || conn->rxbufferpos == conn->rxbufferlen)
       continue;
     uint32_t count = (READ_PERI_REG(UART_STATUS(UART0)) >> UART_TXFIFO_CNT_S) & UART_TXFIFO_CNT;
@@ -984,6 +992,7 @@ static void ICACHE_FLASH_ATTR serbridgeDisconCb(void *arg) {
   ((struct espconn *)arg)->reverse = NULL;
   sdk_rto_detach((struct espconn *)arg);
   breakState(conn, false);
+  bool programmed = conn->programming_owned && conn->conn_mode == cmPGM;
   programmingState(conn, false);
   // Free buffers
   releaseTxQueue(conn);
@@ -993,7 +1002,7 @@ static void ICACHE_FLASH_ATTR serbridgeDisconCb(void *arg) {
   conn->rxbufferlen = conn->rxbufferpos = 0;
   conn->rx_held = false;
   // Send reset to attached uC if it was in programming mode
-  if (conn->conn_mode == cmPGM && mcu_reset_pin >= 0) {
+  if (programmed && mcu_reset_pin >= 0) {
     if (mcu_isp_pin >= 0)
       GPIO_OUTPUT_SET(mcu_isp_pin, 1);
     os_delay_us(100L);

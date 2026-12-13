@@ -20,52 +20,10 @@ const statusPath = "/api/v1/status",
   capabilitiesPath = "/api/v1/capabilities";
 let workflowView = null,
   currentRoute = "dashboard",
-  routeGeneration = 0,
-  networkModule = null;
-function loadNetworkModule() {
-  if (!networkModule)
-    networkModule = import("./network.js").catch((error) => {
-      networkModule = null;
-      throw error;
-    });
-  return networkModule;
-}
-let serialModule = null;
-function loadSerialModule() {
-  if (!serialModule)
-    serialModule = import("./serial.js").catch((error) => {
-      serialModule = null;
-      throw error;
-    });
-  return serialModule;
-}
-let managementModule = null;
-function loadManagementModule() {
-  if (!managementModule)
-    managementModule = import("./management.js").catch((error) => {
-      managementModule = null;
-      throw error;
-    });
-  return managementModule;
-}
-let updatesModule = null;
-function loadUpdatesModule() {
-  if (!updatesModule)
-    updatesModule = import("./updates.js").catch((error) => {
-      updatesModule = null;
-      throw error;
-    });
-  return updatesModule;
-}
-const managedRoutes = [
-  "network",
-  "serial",
-  "settings",
-  "integrations",
-  "diagnostics",
-  "firmware",
-  "pages"
-];
+  routeGeneration = 0;
+// The shell owns the fixed navigation links, including hidden feature routes.
+const links = document.querySelectorAll("#navigation [data-route]");
+const known = Array.from(links, (link) => link.hash);
 let deviceOperation = null,
   pageActive = true,
   routeLoading = false,
@@ -148,9 +106,12 @@ function action(label, href, primary = false) {
   link.href = href;
   return link;
 }
+function setText(node, value) {
+  if (node.textContent !== String(value)) node.textContent = value;
+}
 function state(value, label) {
   $("#connection").dataset.state = value;
-  $("#connection").textContent = label;
+  setText($("#connection"), label);
 }
 const systemFields = [
   ["Firmware", "version"],
@@ -260,7 +221,7 @@ const resets = {
 function render() {
   updateNav();
   const view = $("#view");
-  if (managedRoutes.includes(currentRoute)) return;
+  if (currentRoute !== "dashboard") return;
   if (!snapshot) {
     view.replaceChildren(el("p", "Loading device information…", "empty"));
     return;
@@ -290,7 +251,7 @@ function render() {
     ota: allowed ? "Enabled" : "Unavailable on this build"
   };
   for (const node of view.querySelectorAll("[data-field]"))
-    node.textContent = values[node.dataset.field] ?? "Not reported";
+    setText(node, values[node.dataset.field] ?? "Not reported");
   const cards = health(s, capabilities, stale, serialReport || undefined);
   for (const card of view.querySelectorAll("[data-card]")) {
     const model = cards.find((item) => item.id === card.dataset.card);
@@ -298,17 +259,16 @@ function render() {
     if (!model) continue;
     const badge = card.querySelector("[data-part=badge]");
     badge.dataset.state = model.badgeState;
-    badge.textContent = model.badgeLabel;
+    setText(badge, model.badgeLabel);
     for (const part of ["primary", "detail", "meta"]) {
       const node = card.querySelector("[data-part=" + part + "]");
-      node.textContent = model[part];
+      setText(node, model[part]);
       node.hidden = !model[part];
     }
   }
   const firmware = $("#firmware-action");
   if (firmware) {
-    firmware.textContent = allowed ? "Update firmware" : "Firmware details";
-    firmware.href = "#/firmware";
+    setText(firmware, allowed ? "Update firmware" : "Firmware details");
   }
 }
 async function loadCapabilities() {
@@ -362,10 +322,12 @@ function success(value) {
     capController?.abort();
     loadCapabilities();
   }
-  $("#device-name").textContent = value.hostname || "Unnamed device";
+  setText($("#device-name"), value.hostname || "Unnamed device");
   $("#device-name").title = value.hostname;
-  $("#device-address").textContent =
-    reportedAddress(value.wifi, location.hostname) || "Address unavailable";
+  setText(
+    $("#device-address"),
+    reportedAddress(value.wifi, location.hostname) || "Address unavailable"
+  );
   $("#error").hidden = true;
   $("#view").setAttribute("aria-busy", "false");
   state("connected", "● Device reachable");
@@ -399,7 +361,7 @@ function failure(error, stopped) {
   $("#updated").textContent = updated
     ? "Last confirmed " + time.format(updated) + "; waiting for a new update."
     : "No device response yet.";
-  if (snapshot || managedRoutes.includes(currentRoute)) render();
+  if (snapshot || currentRoute !== "dashboard") render();
   else
     $("#view").replaceChildren(
       el("p", "Device details will appear after a successful connection.", "empty")
@@ -408,7 +370,6 @@ function failure(error, stopped) {
 }
 async function route() {
   const generation = ++routeGeneration;
-  const known = ["#/dashboard", ...managedRoutes.map((name) => "#/" + name)];
   const current = known.includes(location.hash) ? location.hash.slice(2) : "dashboard";
   if (workflowView && current !== currentRoute && !workflowView.canLeave()) {
     history.replaceState(null, "", "#/" + currentRoute);
@@ -423,42 +384,28 @@ async function route() {
   workflowView = null;
   currentRoute = current;
   poll?.stop();
-  for (const link of document.querySelectorAll("[data-route]")) {
-    if (link.dataset.route === current) link.setAttribute("aria-current", "page");
-    else link.removeAttribute("aria-current");
+  for (const link of links) {
+    if (link.dataset.route === current) {
+      link.setAttribute("aria-current", "page");
+      $("#title").textContent = current === "dashboard" ? "Device overview" : link.textContent;
+    } else link.removeAttribute("aria-current");
   }
-  $("#title").textContent =
-    current === "diagnostics"
-      ? "Diagnostics"
-      : current === "network"
-        ? "Network"
-        : current === "serial"
-          ? "Serial & MCU"
-          : current === "settings"
-            ? "Device settings"
-            : current === "integrations"
-              ? "Integrations"
-              : current === "firmware"
-                ? "Firmware"
-                : current === "pages"
-                  ? "Custom web pages"
-                  : "Device overview";
   document.title = "ESP Serial2WiFi · " + $("#title").textContent;
   menu(false);
   $("#view").dataset.loaded = "";
   $("#refresh").disabled = true;
-  if (managedRoutes.includes(current)) {
+  if (current !== "dashboard") {
     $("#view").replaceChildren(
       el("p", "Loading " + $("#title").textContent.toLowerCase() + "…", "empty")
     );
     try {
       const module = await (current === "network"
-        ? loadNetworkModule()
+        ? import("./network.js")
         : current === "serial"
-          ? loadSerialModule()
+          ? import("./serial.js")
           : ["firmware", "pages"].includes(current)
-            ? loadUpdatesModule()
-            : loadManagementModule());
+            ? import("./updates.js")
+            : import("./management.js"));
       if (generation !== routeGeneration) return false;
       workflowView =
         current === "network"

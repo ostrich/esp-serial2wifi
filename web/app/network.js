@@ -563,7 +563,10 @@ export function mountNetwork(container, api, notice) {
       if (!controller.signal.aborted) {
         form.dataset.scanState = "error";
         output.replaceChildren(
-          el("p", "The scan didn’t finish. Try again, or enter the Wi-Fi name yourself.")
+          el(
+            "p",
+            "The scan didn’t finish. If network controls stay busy, restart the ESP from Device settings."
+          )
         );
       }
     } finally {

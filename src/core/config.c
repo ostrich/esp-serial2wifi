@@ -8,52 +8,34 @@
 #include "flash_layout.h"
 
 FlashConfig flashConfig;
-FlashConfig flashDefault = {
-    .seq = 33,
-    .magic = 0,
-    .crc = 0,
-    .reset_pin = MCU_RESET_PIN,
-    .isp_pin = MCU_ISP_PIN,
-    .conn_led_pin = LED_CONN_PIN,
-    .ser_led_pin = LED_SERIAL_PIN,
-    .baud_rate = 115200,
-    .hostname = "esp-serial2wifi\0",
-    .staticip = 0,
-    .netmask = 0x00ffffff,
-    .gateway = 0,
-    .log_mode = 1, // debug UART off; ROM boot output cannot be suppressed
-    .swap_uart = 0,
-    .slip_enable = 0,
-    .mqtt_enable = 0,
-    .mqtt_status_enable = 0,
-    .mqtt_timeout = 2,
-    .mqtt_clean_session = 1,
-    .mqtt_port = 1883,
-    .mqtt_keepalive = 60,
-    .reserved_host = "\0",
-    .reserved_password = "\0",
-    .reserved_username = "\0",
-    .mqtt_clientid = "\0",
-    .mqtt_username = "\0",
-    .mqtt_password = "\0",
-    .mqtt_status_topic = "\0",
-    .mqtt_host = "\0",
-    .sys_descr = "\0",
-    .rx_pullup = 1,
-    .sntp_server = "\0",
-    .syslog_host = "\0",
-    .syslog_minheap = 8192,
-    .syslog_filter = 7,
-    .syslog_showtick = 1,
-    .syslog_showdate = 0,
-    .mdns_enable = 1,
-    .mdns_servername = "http\0",
-    .timezone_offset = 0,
-    .data_bits = EIGHT_BITS,
-    .parity = NONE_BITS,
-    .stop_bits = ONE_STOP_BIT,
-    .uart_format_version = 1,
-};
+
+// Build the defaults in place instead of storing a second, mostly empty config.
+static void ICACHE_FLASH_ATTR configDefaults(FlashConfig *config) {
+  os_memset(config, 0, sizeof(*config));
+  config->seq = 33;
+  config->reset_pin = MCU_RESET_PIN;
+  config->isp_pin = MCU_ISP_PIN;
+  config->conn_led_pin = LED_CONN_PIN;
+  config->ser_led_pin = LED_SERIAL_PIN;
+  config->baud_rate = 115200;
+  os_memcpy(config->hostname, "esp-serial2wifi", sizeof("esp-serial2wifi"));
+  config->netmask = 0x00ffffff;
+  config->log_mode = 1; // debug UART off; ROM boot output cannot be suppressed
+  config->mqtt_timeout = 2;
+  config->mqtt_clean_session = 1;
+  config->mqtt_port = 1883;
+  config->mqtt_keepalive = 60;
+  config->rx_pullup = 1;
+  config->syslog_minheap = 8192;
+  config->syslog_filter = 7;
+  config->syslog_showtick = 1;
+  config->mdns_enable = 1;
+  os_memcpy(config->mdns_servername, "http", sizeof("http"));
+  config->data_bits = EIGHT_BITS;
+  config->parity = NONE_BITS;
+  config->stop_bits = ONE_STOP_BIT;
+  config->uart_format_version = 1;
+}
 
 typedef union {
   FlashConfig fc;
@@ -134,7 +116,7 @@ bool ICACHE_FLASH_ATTR configRestore(void) {
   flash_pri = selectPrimary(&ff0, &ff1);
   // if neither is OK, we revert to defaults
   if (flash_pri < 0) {
-    os_memcpy(&flashConfig, &flashDefault, sizeof(FlashConfig));
+    configDefaults(&flashConfig);
 #ifdef CHIP_IN_HOSTNAME
     os_snprintf(flashConfig.hostname, sizeof(flashConfig.hostname), "esp-serial2wifi-%06x",
                 system_get_chip_id() & 0xffffff);

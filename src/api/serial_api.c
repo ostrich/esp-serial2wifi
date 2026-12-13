@@ -11,7 +11,7 @@ static char *sendBuffer;
 static uint16_t sendLength, sendPosition;
 static uint32_t sendCancelled;
 static ETSTimer sendTimer;
-bool ICACHE_FLASH_ATTR serialInputPending(void) { return sendBuffer != NULL; }
+bool ICACHE_FLASH_ATTR serialInputPending(void) { return sendBuffer != NULL || uart0_tx_pending(); }
 static void ICACHE_FLASH_ATTR pump(void *unused) {
   (void)unused;
   if (!sendBuffer)
@@ -258,14 +258,14 @@ int ICACHE_FLASH_ATTR apiSerial(HttpdConnData *conn) {
     return HTTPD_CGI_DONE;
   return apiResponse(conn, 200, serialFormat, NULL);
 }
-static bool ICACHE_FLASH_ATTR idle(HttpdConnData *conn) {
+static bool ICACHE_FLASH_ATTR idle(HttpdConnData *conn, bool sending) {
   if (deviceOperationBusy() || programmingCB || serbridgeInMCUFlashing()) {
     apiError(conn, 409, "PROGRAMMING_BUSY",
              "Finish attached-MCU programming before using serial controls.");
     return false;
   }
-  if (sendBuffer) {
-    apiError(conn, 409, "SERIAL_BUSY",
+  if (sendBuffer || (!sending && uart0_tx_pending())) {
+    apiError(conn, sending ? 429 : 409, "SERIAL_BUSY",
              "A prior command is still draining to UART; wait before changing serial state.");
     return false;
   }
@@ -277,7 +277,7 @@ int ICACHE_FLASH_ATTR apiSerialUART(HttpdConnData *conn) {
                        {"data_bits", bits, sizeof bits, 0},
                        {"parity", parity, sizeof parity, 0},
                        {"stop_bits", stop, sizeof stop, 0}};
-  if (!apiForm(conn, fields, 4) || !idle(conn))
+  if (!apiForm(conn, fields, 4) || !idle(conn, false))
     return HTTPD_CGI_DONE;
   uint32_t rate;
   const char *p = baud;
@@ -315,7 +315,7 @@ static void ICACHE_FLASH_ATTR accepted(ApiJson *j, const void *data) {
 int ICACHE_FLASH_ATTR apiSerialSend(HttpdConnData *conn) {
   char hex[513], bytes[256];
   ApiField field = {"hex", hex, sizeof hex, 0};
-  if (!apiForm(conn, &field, 1) || !idle(conn))
+  if (!apiForm(conn, &field, 1) || !idle(conn, true))
     return HTTPD_CGI_DONE;
   unsigned length = os_strlen(hex);
   if (!length || (length & 1))
@@ -355,7 +355,7 @@ static int ICACHE_FLASH_ATTR action(HttpdConnData *conn, bool reset) {
   if (os_strcmp(value, reset ? "reset_mcu" : "clear_capture"))
     return apiError(conn, 422, "INVALID_ACTION", "Choose an explicit serial action.");
   if (reset) {
-    if (!idle(conn))
+    if (!idle(conn, false))
       return HTTPD_CGI_DONE;
     if (flashConfig.reset_pin < 0)
       return apiError(conn, 409, "NO_RESET_PIN", "Configure an attached-MCU reset pin first.");

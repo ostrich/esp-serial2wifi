@@ -41,8 +41,10 @@ controls. Release the boot control before restarting into the application.
 
 ### Factory installation
 
-This **erases all flash**, including settings and custom pages, then writes the
-bootloader, application and SDK initialization data:
+The installer checks the detected flash capacity first and stops if it is unknown
+or differs from the selected build. Factory installation **erases all flash**,
+including settings and custom pages, then writes the bootloader, application
+and SDK initialization data.
 
 ```sh
 make factory-flash FLASH_SIZE=4MB PORT=/dev/ttyUSB0
@@ -59,7 +61,10 @@ README; its `flash_serial.py` uses the archive’s manifest and needs no compile
 
 On a supported 4 MB device, open **Firmware**, select the image for the target
 slot shown on screen, upload it, then activate it. Activation restarts the ESP.
-Reconnect and reload the page to check the version and active slot.
+Reconnect and reload the page to check the version and active slot. If another
+upload replaces yours before activation, select and upload your image again.
+Use the current CLI with updated devices. Older CLI versions cannot return the
+upload receipt that activation now requires.
 
 From a source checkout, the equivalent command is:
 
@@ -169,7 +174,8 @@ are unencrypted. Time service and Syslog are under **Device settings**; the time
 service uses a fixed whole-hour UTC offset and does not adjust for DST.
 
 **Custom web pages** hosts small displays or controls at `/user/<filename>`.
-Upload HTML fragments without doctype/html/head/body tags: the ESP supplies the
+Upload up to 255 files at a time, within the displayed capacity. Supply HTML
+fragments without doctype/html/head/body tags: the ESP supplies the
 document wrapper, styles and helper scripts. Include supporting JavaScript/CSS
 files as needed. Interactive MCU callbacks require compatible MCU firmware and
 Microcontroller integration. Uploading replaces the entire file set, so include

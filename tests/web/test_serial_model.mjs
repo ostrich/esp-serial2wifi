@@ -76,6 +76,33 @@ binary.clear();
 assert.equal(binary.hex, "");
 console.log("PASS raw hex: exact send/receive bytes, suffix validation and bounded history");
 
+const rows = new CaptureLog();
+rows.ingest(capture(Array.from({ length: 17 }, (_, i) => i)));
+assert.equal(rows.ingest(capture([], 17)), false);
+const expected = "00 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f\n10\n";
+assert.equal(rows.hex, expected);
+rows.ingest(capture([255], 17));
+assert.equal(rows.hex, expected + "ff\n");
+assert(rows.ingest(capture([], 18, { reason: "cleared", epoch: 1, lost: null })));
+assert(rows.hex.endsWith("[Device capture was cleared]\n"));
+const debug = new CaptureLog();
+const snapshot = (packet) => debug.ingest(packet, { snapshot: true });
+const first = Object.freeze(capture([65, 13], 0xfffffffe));
+assert(snapshot(first));
+assert.equal(snapshot(first), false);
+assert(snapshot(capture([13, 10, 66], 0xffffffff)));
+assert.equal(debug.text, "A\nB");
+assert.equal(debug.hexBytes, 0);
+assert.throws(() => snapshot(capture([67], 2, { end: 4 })));
+assert.equal(debug.cursor.end, 2);
+assert(snapshot(capture([68], 4)));
+assert.equal(debug.text, "A\nB\n[Capture gap: 2 bytes no longer available]\nD");
+assert(snapshot(capture([], 0, { boot: 43 })));
+assert(debug.text.endsWith("[ESP Serial2WiFi restarted]\n"));
+console.log(
+  "PASS unchanged polls, deferred hex rows, overlapping diagnostics, cursor wrap, malformed snapshots and empty resets"
+);
+
 const recent = capture(Buffer.from("cut line\n\x1b[31mready\x1b[0m"), 100);
 assert.equal(new TextDecoder().decode(terminalReplay(recent, null).bytes), "\x1b[31mready\x1b[0m");
 const partial = capture([0xa9, 65, 66], 100);
