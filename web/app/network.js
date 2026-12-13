@@ -867,7 +867,7 @@ export function mountNetwork(container, api, notice) {
       showConnection();
     },
     refresh: () => {
-      if (!forms.some((f) => f.busy || f.dirty)) load();
+      if (!config) load();
     },
     destroy: () => {
       destroyed = true;

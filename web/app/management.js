@@ -5,7 +5,7 @@ import {
   uptime,
   signalText
 } from "./status.js";
-import { DraftForm, copy, download, configurationFile } from "./core.js";
+import { ApiError, DraftForm, copy, download, configurationFile } from "./core.js";
 import { CaptureLog, validSerial, validateUART } from "./serial-model.js";
 import {
   draftFrom,
@@ -742,7 +742,7 @@ export function mountManagement(container, api, notice, kind = "settings") {
             group === "pins" &&
             !confirm("Apply this GPIO/UART routing? Connected serial devices can be interrupted.")
           )
-            throw new Error("Pin change cancelled");
+            throw new ApiError("abort");
           const saved = await api.request(path + "/" + group, {
             revision,
             method: "POST",
@@ -901,7 +901,7 @@ export function mountManagement(container, api, notice, kind = "settings") {
   reload.addEventListener("click", () => refresh(true));
   refresh();
   return {
-    refresh,
+    refresh: () => !current && refresh(),
     updateStatus: (s, caps) => {
       observeRestart(s);
       snapshot = s;
@@ -993,7 +993,7 @@ function mountDiagnostics(container, api, notice) {
     hint = el("p"),
     age = el("p", "Waiting for device status…");
   age.id = "diagnostics-age";
-  age.setAttribute("role", "status");
+
   const exportButton = el("button", "Download redacted diagnostics", "quiet");
   exportButton.type = "button";
   exportButton.disabled = true;
@@ -1189,9 +1189,10 @@ function mountDiagnostics(container, api, notice) {
         log.render(pre);
         if (tail) pre.scrollTop = pre.scrollHeight;
       }
-      logState.textContent =
+      const connected =
         "Debug log connected." +
         (log.trimmedBytes ? " Older messages have been removed from this view." : "");
+      if (logState.textContent !== connected) logState.textContent = connected;
       failures = 0;
     } catch (error) {
       if (!destroyed && !controller.signal.aborted) {

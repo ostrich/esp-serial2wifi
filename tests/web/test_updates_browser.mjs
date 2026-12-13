@@ -345,6 +345,15 @@ export async function testUpdatesBrowser({ page, run, check, viewport, noOverflo
         document.querySelector(".installed-files").scrollIntoView({ block: "center" })
       );
       await page.screenshot("custom-pages.png");
+      await run(() => {
+        const input = document.querySelector("#update-files");
+        const dt = new DataTransfer();
+        dt.items.add(new File(["other"], "next.html"));
+        input.files = dt.files;
+        input.dispatchEvent(new Event("change"));
+      });
+      assert.equal(await run(() => document.querySelector("#update-transfer").textContent), "");
+      assert(await run(() => document.querySelector("#update-form progress").hidden));
       await run(() => document.querySelector("#update-remove").click());
       await page.wait(
         "document.querySelector('#update-state').textContent.includes('All custom pages removed')"

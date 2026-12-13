@@ -389,7 +389,15 @@ export class DraftForm extends EventTarget {
       describeError = (error) =>
         error.status === 412
           ? staleSettings
-          : "We couldn’t confirm the save. Your edits are still here. Check the connection before trying again.",
+          : error.kind === "unverified"
+            ? "Saved values differ. Reload the section before retrying."
+            : error.status === 409
+              ? "Device busy. Wait and try again."
+              : error.status === 422
+                ? "Settings rejected. Check the values and try again."
+                : error.kind === "abort"
+                  ? "Save cancelled. Your edits are still here."
+                  : "We couldn’t confirm the save. Check saved settings before retrying.",
       allowCleanSave = false
     } = {}
   ) {
@@ -628,8 +636,7 @@ export class DraftForm extends EventTarget {
       if (generation !== this.generation || controller.signal.aborted) return;
       const committed = await this.read(controller.signal);
       if (generation !== this.generation) return;
-      if (!this.verify(draft, committed, receipt))
-        throw new Error("Changes could not be verified.");
+      if (!this.verify(draft, committed, receipt)) throw new ApiError("unverified");
       this.set(committed);
       this.baseline = this.values();
       this.errors = {};

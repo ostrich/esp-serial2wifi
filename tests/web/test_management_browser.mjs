@@ -173,6 +173,32 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
       );
     }
   );
+  await check("Declining GPIO routing and navigation preserves the editor", async () => {
+    await run(() => {
+      window.originalConfirm = window.confirm;
+      window.confirm = () => false;
+      const f = document.querySelector("#management-pins");
+      f.closest("details")?.setAttribute("open", "");
+      f.elements.rx_pullup.click();
+      f.requestSubmit();
+    });
+    await page.wait(
+      "document.querySelector('#management-pins [role=status]').textContent.includes('cancelled')"
+    );
+    const before = await run(() => {
+      const f = document.querySelector("#management-pins");
+      f.elements.rx_pullup.focus();
+      location.hash = "#/dashboard";
+      return document.querySelector("main").scrollTop;
+    });
+    await page.wait("location.hash==='#/settings'");
+    assert.equal(await run(() => document.querySelector("main").scrollTop), before);
+    assert.equal(await run(() => document.activeElement.name), "rx_pullup");
+    await run(() => {
+      window.confirm = window.originalConfirm;
+      document.querySelector("#management-pins [data-cancel]").click();
+    });
+  });
   await check("Settings: grouped save/readback and GPIO conflicts", async () => {
     await run(() => {
       const f = document.querySelector("#management-description");

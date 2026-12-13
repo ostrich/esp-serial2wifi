@@ -259,7 +259,13 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
       remove.disabled = busy || !info;
     }
   }
+  function resetTransfer() {
+    progress.hidden = true;
+    progress.value = 0;
+    transfer.textContent = "";
+  }
   function clearSelection() {
+    resetTransfer();
     selected++;
     files = [];
     stagedKey = null;
@@ -363,6 +369,8 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
     return flight;
   }
   input.addEventListener("change", async () => {
+    resetTransfer();
+    message("", "ready");
     const generation = ++selected;
     files = [];
     accepted = null;
@@ -529,7 +537,11 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
     controller?.abort();
     const signal = (controller = new AbortController()).signal;
     setBusy(true);
-    activation = Object.freeze({ ...accepted, version: expected.value.trim() });
+    activation = Object.freeze({
+      ...accepted,
+      started: Date.now(),
+      version: expected.value.trim()
+    });
     activate.hidden = true;
     try {
       await api.request("/api/v1/firmware/activate", {
@@ -630,6 +642,16 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
       }
       if (activation) {
         const outcome = bootOutcome(s, activation.before, activation.target, activation.version);
+        if (outcome.state === "waiting" && Date.now() - activation.started >= 60000) {
+          activation = null;
+          clearSelection();
+          showInfo({ ...info, version: s.firmware.version });
+          message(
+            "Couldn’t confirm activation. Check the running slot and version before retrying.",
+            "unverified"
+          );
+          return;
+        }
         message(outcome.message, outcome.state);
         if (outcome.state !== "waiting" && info)
           showInfo({

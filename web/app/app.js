@@ -459,8 +459,8 @@ $("#retry").addEventListener("click", () => {
   if (available()) poll?.refresh();
 });
 $("#retry-features").addEventListener("click", () => loadCapabilities());
-addEventListener("hashchange", () => {
-  route();
+addEventListener("hashchange", async () => {
+  if (!(await route())) return;
   $("#main").focus({ preventScroll: true });
   $("#main").scrollTo(0, 0);
 });
