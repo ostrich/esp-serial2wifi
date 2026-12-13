@@ -433,7 +433,9 @@ void ICACHE_FLASH_ATTR httpdWait(HttpdConnData *conn, unsigned milliseconds) {
   }
 }
 static bool ICACHE_FLASH_ATTR httpdReadDue(HttpdConnData *conn) {
-  return !conn->priv->readNotBefore ||
+  // A nonempty live FIFO signals work at the next scheduler tick. Keep the
+  // deadline for idle heartbeats and never send from the UART receive path.
+  return !conn->priv->readNotBefore || (conn->cgi == apiSerialLive && consoleStreamPending()) ||
          (int32_t)(system_get_time() - conn->priv->readNotBefore) >= 0;
 }
 static bool ICACHE_FLASH_ATTR httpdDeferRead(HttpdConnData *conn) {

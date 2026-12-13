@@ -44,6 +44,15 @@ int ICACHE_FLASH_ATTR cgiEspFsHook(HttpdConnData *connData) {
   if (file == NULL) {
     //First call to this cgi. Open the file so we can read it.
     file = connData->cgi == cgiUserFsHook ? NULL : espFsOpen(firmwareFsCtx, connData->url);
+    // Only built-in assets under the build's 24-digit content hash are
+    // immutable. Never extend caching for a user-file fallback.
+    bool versioned = false;
+    if (file && connData->url[0] == '/') {
+      const char *p = connData->url + 1;
+      while ((*p >= '0' && *p <= '9') || (*p >= 'a' && *p <= 'f'))
+        p++;
+      versioned = p - connData->url == 25 && *p == '/';
+    }
     if (file == NULL) {
       if (espFsIsValid(userPageCtx)) {
         int maxLen = strlen(connData->url) * 2 + 1;
@@ -85,8 +94,9 @@ int ICACHE_FLASH_ATTR cgiEspFsHook(HttpdConnData *connData) {
       httpdHeader(connData, "Content-Encoding", "gzip");
     }
     httpdHeader(connData, "Cache-Control",
-                os_strcmp(connData->url, "/index.html") == 0 ? "no-store"
-                                                             : "max-age=3600, must-revalidate");
+                versioned                                      ? "max-age=31536000, immutable"
+                : os_strcmp(connData->url, "/index.html") == 0 ? "no-store"
+                                                               : "max-age=3600, must-revalidate");
     httpdEndHeaders(connData);
     return HTTPD_CGI_MORE;
   }

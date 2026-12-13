@@ -133,7 +133,10 @@ static void espFsClose(EspFsFile *file){if(file)fileCloses++;}
 static int httpdUrlDecode(char *a,int n,char *b,int max){assert(n<max);memcpy(b,a,n);b[n]=0;return n;}
 static int httpdGetHeader(HttpdConnData *c,char *name,char *out,int n){(void)c;(void)name;snprintf(out,n,"gzip");return 1;}
 static void httpdStartResponse(HttpdConnData *c,int code){(void)c;(void)code;}
-static void httpdHeader(HttpdConnData *c,const char *name,const char *value){(void)c;(void)name;(void)value;}
+static const char *cache;
+static void httpdHeader(HttpdConnData *c,const char *name,const char *value){
+ (void)c;if(!strcmp(name,"Cache-Control"))cache=value;
+}
 static void httpdEndHeaders(HttpdConnData *c){(void)c;}
 static const char *httpdGetMimetype(char *url){(void)url;return "application/octet-stream";}
 static int httpdSend(HttpdConnData *c,const char *data,int n){if(n<0)n=strlen(data);assert(c->priv->sendBuffLen+n<=c->priv->sendBuffMax);memcpy(c->priv->sendBuff+c->priv->sendBuffLen,data,n);c->priv->sendBuffLen+=n;return 1;}
@@ -231,17 +234,33 @@ int main(void){
  activeClients=0;livePending=4096;httpdConnectCb(&sdk);c=sdk.reverse;c->requestType=HTTPD_METHOD_GET;c->cgi=reply;
  assert(httpdDeferRead(c)&&c->priv->readDeferred);c->priv->readDeferred=false;c->cgi=apiSerialLive;
  assert(!httpdDeferRead(c));httpdRetireConn(c);livePending=0;timerTick();
+ // Idle heartbeats retain their deadline. An outstanding send still blocks a ready FIFO.
+ httpdConnectCb(&sdk);c=sdk.reverse;c->requestType=HTTPD_METHOD_GET;
+ strcpy(c->priv->head,"/api/read");c->url=c->priv->head;c->cgi=apiSerialLive;
+ httpdWait(c,30);now+=10000;timerTick();assert(!liveCalls);
+ livePending=1;c->priv->pendingSend=os_malloc(1);now+=10000;timerTick();assert(!liveCalls);
+ httpdRetireConn(c);timerTick();assert(!liveCalls);livePending=0;
  // A byte arrives just after a live CGI parks. Advance the simulated scheduler.
  httpdConnectCb(&sdk);c=sdk.reverse;c->requestType=HTTPD_METHOD_GET;
  strcpy(c->priv->head,"/api/read");c->url=c->priv->head;c->cgi=apiSerialLive;
  httpdWait(c,30);livePending=1;unsigned start=now;
  while(!liveCalls&&now-start<40000){now+=10000;timerTick();}
- assert(liveCalls==1);fprintf(stderr,"Idle to live dispatch: %u simulated us\n",now-start);
+ assert(liveCalls==1&&now-start==10000);fprintf(stderr,"Idle to live dispatch: %u simulated us\n",now-start);
  httpdRetireConn(c);livePending=0;
  // Missing static files return not found; real files retain ACK-owned lifetime.
  httpdConnectCb(&sdk);c=sdk.reverse;strcpy(c->priv->head,"/index.html");c->url=c->priv->head;httpdSetOutputBuffer(c,stack_output,sizeof stack_output);
  missingFile=true;assert(cgiEspFsHook(c)==HTTPD_CGI_NOTFOUND);missingFile=false;
  assert(cgiEspFsHook(c)==HTTPD_CGI_MORE&&c->cgiData);c->cgi=cgiEspFsHook;httpdRetireConn(c);
+ assert(!strcmp(cache,"no-store"));
+ const char *paths[]={"/0123456789abcdef01234567/app.js","/0123456789abcdef0123456g/style.css","/favicon.ico","/0123456789abcdef01234567/app.js"};
+ for(unsigned i=0;i<4;i++){
+   httpdConnectCb(&sdk);c=sdk.reverse;strcpy(c->priv->head,paths[i]);c->url=c->priv->head;
+   httpdSetOutputBuffer(c,stack_output,sizeof stack_output);userOnly=i==3;cache=NULL;
+   assert(cgiEspFsHook(c)==HTTPD_CGI_MORE&&c->cgiData);
+   assert(cache&&!strcmp(cache,i==0?"max-age=31536000, immutable":"max-age=3600, must-revalidate"));
+   c->cgi=cgiEspFsHook;httpdRetireConn(c);
+ }
+ userOnly=false;
  // A 255-byte filename needs room for its leading slash and NUL when
  // the user-filesystem URL is decoded. This is the actual production limit.
  httpdConnectCb(&sdk);c=sdk.reverse;char longUrl[257];longUrl[0]='/';memset(longUrl+1,'a',255);longUrl[256]=0;
