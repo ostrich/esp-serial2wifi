@@ -68,6 +68,7 @@ int ICACHE_FLASH_ATTR httpdSend(HttpdConnData *conn, const char *data, int len);
 void ICACHE_FLASH_ATTR httpdFlush(HttpdConnData *conn);
 void ICACHE_FLASH_ATTR httpdReleaseHeaders(HttpdConnData *conn);
 // Resume a streaming CGI after a bounded delay, with fresh callback storage.
+void ICACHE_FLASH_ATTR httpdWakeStream(void);
 void ICACHE_FLASH_ATTR httpdWait(HttpdConnData *conn, unsigned milliseconds);
 HttpdConnData *ICACHE_FLASH_ATTR httpdLookUpConn(uint8_t *ip, int port);
 int ICACHE_FLASH_ATTR httpdSetCGIResponse(HttpdConnData *conn, void *response);

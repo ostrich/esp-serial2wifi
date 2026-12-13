@@ -102,7 +102,8 @@ static void ICACHE_FLASH_ATTR streamWrite(uint8_t byte) {
     stream_blocks++;
   }
   stream_tail->data[stream_tail->length++] = byte;
-  stream_bytes++;
+  if (++stream_bytes == 1)
+    httpdWakeStream();
   if (stream_bytes > stream_high_water)
     stream_high_water = stream_bytes;
 }

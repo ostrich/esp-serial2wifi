@@ -92,7 +92,9 @@ static const char *connStr="";
 static void debugConn(void *c,const char *s){(void)c;(void)s;}
 typedef struct {void (*fn)(void *);void *arg;bool armed;} ETSTimer;
 static void os_timer_setfn(ETSTimer *t,void (*fn)(void *),void *arg){t->fn=fn;t->arg=arg;}
-static void os_timer_arm(ETSTimer *t,unsigned ms,bool repeat){assert(ms==10&&!repeat);t->armed=true;}
+static unsigned armedMs;
+static void os_timer_disarm(ETSTimer *t){assert(t->armed);t->armed=false;}
+static void os_timer_arm(ETSTimer *t,unsigned ms,bool repeat){assert((ms==1||ms==10)&&!repeat&&!t->armed);armedMs=ms;t->armed=true;}
 static unsigned serialPending,livePending,activeClients,heap=24000;
 static unsigned consoleStreamPending(void){return livePending;}
 static unsigned liveCalls;
@@ -238,15 +240,18 @@ int main(void){
  httpdConnectCb(&sdk);c=sdk.reverse;c->requestType=HTTPD_METHOD_GET;
  strcpy(c->priv->head,"/api/read");c->url=c->priv->head;c->cgi=apiSerialLive;
  httpdWait(c,30);now+=10000;timerTick();assert(!liveCalls);
- livePending=1;c->priv->pendingSend=os_malloc(1);now+=10000;timerTick();assert(!liveCalls);
+ livePending=1;c->priv->pendingSend=os_malloc(1);httpdWakeStream();assert(armedMs==10);now+=10000;timerTick();assert(!liveCalls);
  httpdRetireConn(c);timerTick();assert(!liveCalls);livePending=0;
  // A byte arrives just after a live CGI parks. Advance the simulated scheduler.
  httpdConnectCb(&sdk);c=sdk.reverse;c->requestType=HTTPD_METHOD_GET;
  strcpy(c->priv->head,"/api/read");c->url=c->priv->head;c->cgi=apiSerialLive;
- httpdWait(c,30);livePending=1;unsigned start=now;
- while(!liveCalls&&now-start<40000){now+=10000;timerTick();}
- assert(liveCalls==1&&now-start==10000);fprintf(stderr,"Idle to live dispatch: %u simulated us\n",now-start);
- httpdRetireConn(c);livePending=0;
+ httpdWait(c,30);livePending=1;unsigned start=now;httpdWakeStream();
+ while(!liveCalls&&now-start<40000){now+=armedMs*1000;timerTick();}
+ assert(liveCalls==1&&now-start==1000);fprintf(stderr,"Idle to live dispatch: %u simulated us\n",now-start);
+ // Without a wake notification the normal tick still observes queued bytes.
+ httpdWait(c,30);assert(armedMs==10);now+=10000;timerTick();assert(liveCalls==2);
+ httpdWait(c,30);httpdWakeStream();httpdRetireConn(c);livePending=0;
+ timerTick();assert(liveCalls==2);
  // Missing static files return not found; real files retain ACK-owned lifetime.
  httpdConnectCb(&sdk);c=sdk.reverse;strcpy(c->priv->head,"/index.html");c->url=c->priv->head;httpdSetOutputBuffer(c,stack_output,sizeof stack_output);
  missingFile=true;assert(cgiEspFsHook(c)==HTTPD_CGI_NOTFOUND);missingFile=false;

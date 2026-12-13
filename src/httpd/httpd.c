@@ -423,14 +423,32 @@ static bool httpdReadArmed, httpdReadGranted;
 static unsigned httpdReadCursor;
 static void httpdProcessRequest(HttpdConnData *);
 static void httpdReadTick(void *);
+static void ICACHE_FLASH_ATTR httpdScheduleRead(unsigned ms) {
+  httpdReadArmed = true;
+  os_timer_setfn(&httpdReadTimer, httpdReadTick, NULL);
+  os_timer_arm(&httpdReadTimer, ms, 0);
+}
+
+// Called once per empty-to-nonempty transition from the cooperative UART task.
+// Wake only a parked live reader. The scheduler still owns ACK and fairness checks.
+void ICACHE_FLASH_ATTR httpdWakeStream(void) {
+  if (!httpdReadArmed)
+    return;
+  for (unsigned i = 0; i < MAX_CONN; i++) {
+    HttpdConnData *c = &connData[i];
+    if (c->cgi == apiSerialLive && c->priv->readDeferred && !c->priv->pendingSend) {
+      os_timer_disarm(&httpdReadTimer);
+      httpdScheduleRead(1);
+      return;
+    }
+  }
+}
+
 void ICACHE_FLASH_ATTR httpdWait(HttpdConnData *conn, unsigned milliseconds) {
   conn->priv->readDeferred = true;
   conn->priv->readNotBefore = system_get_time() + milliseconds * 1000U;
-  if (!httpdReadArmed) {
-    httpdReadArmed = true;
-    os_timer_setfn(&httpdReadTimer, httpdReadTick, NULL);
-    os_timer_arm(&httpdReadTimer, 10, 0);
-  }
+  if (!httpdReadArmed)
+    httpdScheduleRead(10);
 }
 static bool ICACHE_FLASH_ATTR httpdReadDue(HttpdConnData *conn) {
   // A nonempty live FIFO signals work at the next scheduler tick. Keep the
@@ -469,11 +487,8 @@ static bool ICACHE_FLASH_ATTR httpdDeferRead(HttpdConnData *conn) {
   if (!blocked)
     return false;
   conn->priv->readDeferred = true;
-  if (!httpdReadArmed) {
-    httpdReadArmed = true;
-    os_timer_setfn(&httpdReadTimer, httpdReadTick, NULL);
-    os_timer_arm(&httpdReadTimer, 10, 0);
-  }
+  if (!httpdReadArmed)
+    httpdScheduleRead(10);
   return true;
 }
 
@@ -624,9 +639,7 @@ static void ICACHE_FLASH_ATTR httpdReadTick(void *unused) {
   // the rest without heap copies and resume after ACK/bridge progress.
   for (unsigned i = 0; i < MAX_CONN; i++)
     if (connData[i].conn && connData[i].priv->readDeferred && !httpdReadArmed) {
-      httpdReadArmed = true;
-      os_timer_setfn(&httpdReadTimer, httpdReadTick, NULL);
-      os_timer_arm(&httpdReadTimer, 10, 0);
+      httpdScheduleRead(10);
       break;
     }
 }

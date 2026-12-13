@@ -27,7 +27,8 @@ uint32_t system_get_free_heap_size(void){return streamHeap;}
 """
     + ring
     + r"""
-static unsigned now=1,waits;
+static unsigned now=1,waits,wakes;
+void httpdWakeStream(void){wakes++;}
 unsigned system_get_time(void){return now;}
 #include "operation.c"
 #include "api_request.c"
@@ -149,7 +150,9 @@ int main(void){
  HttpdConnData other=conn;other.cgiData=NULL;used=0;assert(apiSerialLive(&other)==HTTPD_CGI_DONE&&code==409&&!other.cgiData);
  other.conn=NULL;apiSerialLive(&other);assert(liveOwner==&conn);
  used=0;assert(apiSerialLive(&conn)==HTTPD_CGI_MORE&&waits==1&&!used);
+ unsigned priorWakes=wakes;
  const char liveBytes[]="\x1b[31mX\r\n";for(unsigned i=0;i<sizeof liveBytes-1;i++)console_write_char(liveBytes[i]);
+ assert(wakes==priorWakes+1);
  used=0;assert(apiSerialLive(&conn)==HTTPD_CGI_MORE&&strstr(output,"event: output")&&strstr(output,"G1szMW1YDQo=")&&strstr(output,"\"start\":1")&&strstr(output,"\"end\":9"));
  used=0;now+=1000000;apiSerialLive(&conn);assert(strstr(output,": alive"));
  // A listing larger than rolling capture is retained in the live FIFO.
