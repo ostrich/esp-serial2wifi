@@ -135,20 +135,33 @@ export function mountNetwork(container, api, notice) {
     candidates.replaceChildren();
     if (kind === "ap" || (kind === "station" && !draft.dhcp))
       candidate("New IP address:", draft.address);
-    if (config?.identity?.mdns && config.identity.hostname)
-      candidate("mDNS address:", config.identity.hostname + ".local");
-    if (config?.ap?.ssid)
+    const identity = kind === "identity" ? draft : config.identity;
+    if (identity.mdns && identity.hostname)
+      candidate(
+        kind === "identity" ? "After restart:" : "mDNS address:",
+        identity.hostname + ".local"
+      );
+    if (kind === "station") {
       guidance.textContent =
-        "If you lose the connection, look for the recovery AP “" +
-        config.ap.ssid +
-        "”. Reconnect to change the Wi-Fi settings or switch back to Standalone Wi-Fi.";
-    if (kind === "ap")
-      guidance.textContent =
-        "After saving, reconnect to “" +
+        "Join “" +
         draft.ssid +
-        "” with your chosen password, then open " +
-        draft.address +
-        ".";
+        "”. " +
+        (draft.dhcp
+          ? "Find the device in your router’s DHCP clients under " + identity.hostname + "."
+          : "Open the new address from the same subnet.");
+      if (config.ap?.ssid) {
+        guidance.textContent +=
+          " If joining fails, connect to the recovery AP “" + config.ap.ssid + "”.";
+        candidate("On the recovery AP:", config.ap.address);
+      }
+    } else if (kind === "ap")
+      guidance.textContent =
+        "Reconnect to “" +
+        draft.ssid +
+        "”" +
+        (draft.hidden ? " by entering its name manually" : "") +
+        " and open the new address. If needed, disconnect and rejoin to renew your IP address.";
+    else guidance.textContent = "Changing the hostname does not change the device IP address.";
   }
   function control(form, name, label, { type = "text", options, value, max, help } = {}) {
     const wrapper = el("div", "", "form-field"),

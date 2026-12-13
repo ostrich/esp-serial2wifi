@@ -369,6 +369,10 @@ export async function testNetworkBrowser({ page, run, check, viewport, noOverflo
         f.requestSubmit();
       });
       await page.wait("document.querySelector('#network-station').dataset.state==='saved'", 15000);
+      assert.match(
+        await run(() => document.querySelector(".network-recovery").textContent),
+        /DHCP clients.*recovery-demo.*192\.168\.4\.1/
+      );
       assert.equal(
         await run(() => document.querySelector("#network-stage").dataset.state),
         "connected"
@@ -483,6 +487,10 @@ export async function testNetworkBrowser({ page, run, check, viewport, noOverflo
         f.requestSubmit();
       });
       await page.wait("document.querySelector('#network-station').dataset.state==='saved'", 15000);
+      assert.match(
+        await run(() => document.querySelector(".network-recovery").textContent),
+        /same subnet.*10\.1\.1\.3.*192\.168\.4\.1/
+      );
       assert.equal(
         await run(() => document.querySelector("#network-stage").dataset.state),
         "connected"
