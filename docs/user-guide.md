@@ -112,6 +112,34 @@ saved. Check the wiring before saving. Swapped UART uses TX GPIO15 and RX GPIO13
 GPIO0, GPIO2 and GPIO15 also affect how the ESP boots. MCU reset/ISP settings
 control the attached device, not the ESP itself.
 
+## Copy or restore settings
+
+Browser tabs show the hostname first. Check it before saving when you have
+several devices open.
+
+1. Open **Device settings → Configuration export & import** and choose
+   **Export saved configuration**. The JSON file contains saved settings,
+   including Wi-Fi names, IP addresses and usernames. Keep it private.
+   Passwords, custom pages, logs and unsaved edits are excluded.
+2. On the destination, choose the file in the same panel. Expand each section
+   to see the saved and proposed values. The comparison reflects the device
+   when you selected the file. Reselect it to compare again.
+3. Go to the indicated section and choose **Load from file**. Check the draft,
+   especially GPIO assignments and device-specific names. Enter any required
+   passwords. For a broker without a password, explicitly choose **Clear password**.
+4. Save each section separately. Apply network changes last because they may
+   disconnect you. **Close file** removes the comparison and load buttons.
+   Use **Discard changes** to undo any draft you already loaded.
+
+The file stays in the current tab until you close the file or reload the page.
+Selecting a file or loading a section makes no device changes. An export is
+limited to the settings forms available on that firmware.
+
+**Restore defaults** also fills just one section for review. The device supplies
+its own GPIO and identity defaults. The Wi-Fi reset buttons preserve the saved
+network name and credentials. They reset addressing and the options named on
+each button. Check the values before saving.
+
 ## Network settings
 
 Choose **Standalone Wi-Fi** to connect directly, or **Join a network** to use a
@@ -201,6 +229,10 @@ to update the ESP itself.
 | Missing output                 | Diagnostics separates UART, TCP and web-terminal losses. Compare counters to see whether losses are new. |
 | Cannot connect after a change  | Check the selected Wi-Fi network and new address; use the recovery AP after a failed router connection.  |
 | Update reply lost              | Reconnect and check version/slot before repeating an upload or activation.                               |
+
+**Download redacted diagnostics** excludes IP and MAC addresses by default.
+Select **Include IP and MAC addresses** only when those details are needed.
+The separate debug log can contain private data. Review it before sharing.
 
 Diagnostics counters reset when the ESP restarts. Recorded errors alone do not
 mean data is still being lost. A failed browser reconnect likewise does not prove

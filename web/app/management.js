@@ -5,8 +5,14 @@ import {
   uptime,
   signalText
 } from "./status.js";
-import { DraftForm, copy, download } from "./core.js";
-import { CaptureLog } from "./serial-model.js";
+import { DraftForm, copy, download, configurationFile } from "./core.js";
+import { CaptureLog, validSerial, validateUART } from "./serial-model.js";
+import {
+  draftFrom,
+  fields as networkFields,
+  validNetwork,
+  validateNetwork
+} from "./network-model.js";
 import { el } from "./core.js";
 const integer = (v) => Number.isSafeInteger(v),
   object = (v) => v !== null && typeof v === "object",
@@ -211,6 +217,194 @@ export function managementDraft(kind, c) {
   if (kind === "clock") return { sntp_server: s.sntp_server, timezone_offset: s.timezone_offset };
   return Object.fromEntries(Object.entries(s.syslog).map(([k, v]) => ["syslog_" + k, v]));
 }
+// Project only editable fields. Never serialize raw API responses or unsaved drafts.
+const destinations = {
+  station: "Network · Join a network",
+  ap: "Network · Standalone Wi-Fi",
+  identity: "Network · Hostname & discovery",
+  uart: "Serial & MCU · Serial settings"
+};
+function sectionName(key) {
+  return (
+    destinations[key] ||
+    (["mqtt", "reporting", "slip"].includes(key) ? "Integrations · " : "") + definitions[key][0]
+  );
+}
+async function readConfiguration(api, signal) {
+  const get = (key, validate) => api.request("/api/v1/" + key, { signal, validate });
+  const settings = await get("settings", validSettings),
+    integrations = await get("integrations", validIntegrations),
+    serial = await get("serial", validSerial),
+    network = await get("network", validNetwork);
+  if (
+    settings.sequence !== integrations.sequence ||
+    (serial.sequence !== undefined && serial.sequence !== settings.sequence)
+  )
+    throw new Error();
+  const sections = {};
+  function pick(key, values, keys) {
+    sections[key] = Object.fromEntries(
+      keys.filter((k) => k !== "password" && k !== "password_action").map((k) => [k, values[k]])
+    );
+  }
+  for (const [key, [, , specs]] of Object.entries(definitions)) {
+    if (
+      (key === "syslog" && !settings.services.syslog) ||
+      (["mqtt", "reporting"].includes(key) && !integrations.mqtt)
+    )
+      continue;
+    pick(
+      key,
+      managementDraft(key, ["mqtt", "reporting", "slip"].includes(key) ? integrations : settings),
+      specs.map(([k]) => k)
+    );
+  }
+  pick("uart", serial, ["baud", "data_bits", "parity", "stop_bits"]);
+  for (const [key, keys] of Object.entries(networkFields)) {
+    const v = draftFrom(key, network);
+    if (v) pick(key, v, keys);
+  }
+  return sections;
+}
+function configurationTools(api, forms, signal) {
+  const panel = el("details", "", "management-options"),
+    save = el("button", "Export saved configuration", "quiet"),
+    file = el("input"),
+    label = el("label", "Preview a configuration file"),
+    status = el("p"),
+    preview = el("div"),
+    clear = el("button", "Close file", "quiet");
+  panel.id = "configuration";
+  status.setAttribute("role", "status");
+  file.type = "file";
+  file.accept = ".json";
+  label.append(file);
+  panel.append(
+    el("summary", "Configuration export & import"),
+    el(
+      "p",
+      "Includes network names, addresses and usernames. Passwords are excluded. Keep this file private."
+    ),
+    save,
+    label,
+    status,
+    preview,
+    clear
+  );
+  function show() {
+    const { changes } = configurationFile;
+    preview.replaceChildren();
+    clear.hidden = !changes;
+    if (changes) {
+      panel.open = true;
+      status.textContent =
+        "Differences at file selection are shown below. Choose Load from file in each section you want, then review and save. Enter passwords as needed. Save network changes last.";
+      for (const [key, lines] of Object.entries(changes)) {
+        const group = el("details", "", "management-options");
+        group.append(el("summary", sectionName(key) + " (" + lines.length + ")"));
+        for (const line of lines) group.append(el("p", line));
+        preview.append(group);
+      }
+    } else status.textContent = "";
+    for (const draft of forms) draft.showImport();
+  }
+  show();
+  function forget() {
+    configurationFile.sections = {};
+    configurationFile.changes = null;
+    file.value = "";
+    show();
+  }
+  clear.onclick = forget;
+  async function run(importing) {
+    const selected = file.files[0];
+    if (importing) forget();
+    save.disabled = file.disabled = clear.disabled = true;
+    try {
+      status.textContent = "Reading saved settings…";
+      let data;
+      if (importing) {
+        if (!selected || selected.size > 16384) throw new Error();
+        data = JSON.parse(await selected.text());
+        if (
+          data?.format !== "esp-serial2wifi/1" ||
+          !object(data.sections) ||
+          Array.isArray(data.sections)
+        )
+          throw new Error();
+      }
+      const saved = await readConfiguration(api, signal);
+      if (signal.aborted) return;
+      if (!importing) {
+        if (!saved.station?.ssid) delete saved.station;
+        download(
+          JSON.stringify({ format: "esp-serial2wifi/1", sections: saved }, null, 2),
+          "esp-serial2wifi.json",
+          "application/json"
+        );
+        status.textContent = "Saved settings exported.";
+        return;
+      }
+      const sections = {},
+        changes = {};
+      for (const [key, values] of Object.entries(data.sections)) {
+        if (!Object.keys(saved).includes(key)) {
+          if (!["syslog", "mqtt", "reporting", "ap", "station"].includes(key)) throw new Error();
+          changes[key] = ["Unavailable on this device."];
+          continue;
+        }
+        const old = saved[key];
+        if (
+          !object(values) ||
+          Array.isArray(values) ||
+          Object.keys(values).length !== Object.keys(old).length
+        )
+          throw new Error();
+        const lines = [];
+        for (const [name, before] of Object.entries(old)) {
+          const after = values[name];
+          if (
+            typeof before !== typeof after ||
+            (typeof after === "number" && !integer(after)) ||
+            (text(after) && /[\x00-\x1f\x7f]/.test(after))
+          )
+            throw new Error();
+          if (before !== after)
+            lines.push(name + ": " + JSON.stringify(before) + " → " + JSON.stringify(after));
+        }
+        if (lines.length) {
+          const draft = { ...values, password_action: "keep", password: "" };
+          const errors =
+            key === "uart"
+              ? validateUART({ ...values, data_bits: String(values.data_bits) })
+              : networkFields[key]
+                ? validateNetwork(key, draft)
+                : validateManagement(key, draft);
+          if (Object.keys(errors).length)
+            lines.unshift("Cannot load. Check " + Object.keys(errors).join(", ") + ".");
+          else sections[key] = values;
+          changes[key] = lines;
+        }
+      }
+      if (!Object.keys(changes).length)
+        status.textContent = "No differences in supported sections.";
+      else {
+        configurationFile.sections = sections;
+        configurationFile.changes = changes;
+        show();
+      }
+    } catch {
+      status.textContent = importing
+        ? "Cannot compare this file. Check the format and device connection."
+        : "Couldn’t export settings. Check the device and retry.";
+    } finally {
+      save.disabled = file.disabled = clear.disabled = false;
+    }
+  }
+  save.onclick = () => run(false);
+  file.onchange = () => run(true);
+  return panel;
+}
 export function mountManagement(container, api, notice, kind = "settings") {
   if (kind === "diagnostics") return mountDiagnostics(container, api, notice);
   const integrations = kind === "integrations",
@@ -266,6 +460,7 @@ export function mountManagement(container, api, notice, kind = "settings") {
   const body = el("div", "", "management-forms");
   body.id = "management-forms";
   container.replaceChildren(toolbar, body);
+  if (!integrations) toolbar.after(configurationTools(api, forms, lifetime.signal));
   if (integrations)
     container.prepend(
       el(
@@ -571,7 +766,15 @@ export function mountManagement(container, api, notice, kind = "settings") {
         notice,
         describe: () => (group === "mqtt" ? "MQTT settings saved." : "Saved.")
       });
-      draft.addDefaults(async () => {
+      if (group === "mqtt")
+        draft.prepareImport = (v) => {
+          v.password_action =
+            current.mqtt.password_configured &&
+            ["host", "port", "username"].some((k) => String(v[k]) !== draft.baseline[k])
+              ? "replace"
+              : "keep";
+        };
+      draft.sectionActions(group, async () => {
         const defaults = await api.request("/api/v1/defaults", {
           signal: lifetime.signal,
           validate: (v) => validate(v?.[kind])

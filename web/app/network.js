@@ -448,8 +448,17 @@ export function mountNetwork(container, api, notice) {
       updateTabs();
       showConnection();
     });
+    if (pw)
+      draft.prepareImport = (v) => {
+        v.password_action =
+          v.security === "open"
+            ? "clear"
+            : v.ssid === draft.baseline.ssid && draft.baseline.security !== "open"
+              ? "keep"
+              : "replace";
+      };
     if (kind === "identity")
-      draft.addDefaults(async () => {
+      draft.sectionActions(kind, async () => {
         const { identity, services } = (await api.request("/api/v1/defaults")).settings;
         return {
           hostname: identity.hostname,
@@ -458,7 +467,8 @@ export function mountNetwork(container, api, notice) {
         };
       });
     else if (kind === "station")
-      draft.addDefaults(
+      draft.sectionActions(
+        kind,
         () => ({
           ...draft.baseline,
           dhcp: true,
@@ -472,7 +482,8 @@ export function mountNetwork(container, api, notice) {
         "Reset IP & BSSID"
       );
     else
-      draft.addDefaults(
+      draft.sectionActions(
+        kind,
         () => ({ ...draft.baseline, address: "192.168.4.1", channel: 1, hidden: false }),
         "Reset IP, channel & visibility"
       );

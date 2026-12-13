@@ -1097,6 +1097,12 @@ button.quiet[aria-pressed="true"] {
 .integration-settings[open] > summary {
   margin-bottom: 0.5rem;
 }
+#configuration {
+  overflow-wrap: anywhere;
+}
+#configuration label {
+  margin-top: 1rem;
+}
 .management-options {
   margin-block: 1rem;
 }

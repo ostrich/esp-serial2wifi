@@ -115,7 +115,7 @@
   },
   "/api/v1/serial": {
     "schema": 1,
-    "sequence": 22,
+    "sequence": 12,
     "baud": 115200,
     "data_bits": 8,
     "parity": "N",

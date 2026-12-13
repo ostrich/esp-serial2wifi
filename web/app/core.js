@@ -364,6 +364,8 @@ export class Notice {
   }
 }
 
+// Held only in this page. A file never submits a form.
+export const configurationFile = { sections: {} };
 const secretField = (field) => field.type === "password" || field.dataset.secret === "true";
 const clone = (values) => ({ ...values });
 const equal = (a, b) =>
@@ -476,14 +478,34 @@ export class DraftForm extends EventTarget {
       ? "Review these changes, then save or discard them."
       : "Already matches saved settings.";
   }
-  addDefaults(read, label = "Restore defaults") {
+  showImport() {
+    const values = configurationFile.sections[this.section];
+    this.importButton.hidden = !values;
+    this.importButton.onclick = () => {
+      if (
+        this.importButton.disabled ||
+        !values ||
+        (this.dirty && !confirm("Replace unsaved edits in this section?"))
+      )
+        return;
+      const v = { ...values };
+      this.prepareImport?.(v);
+      this.preview(v);
+    };
+  }
+  sectionActions(section, read, label = "Restore defaults") {
+    this.section = section;
     const button = el("button", label, "quiet");
     button.type = "button";
     button.dataset.defaults = "";
-    this.cancelButton.after(button);
+    this.importButton = el("button", "Load from file", "quiet");
+    this.importButton.type = "button";
+    this.importButton.dataset.import = "";
+    this.cancelButton.after(button, this.importButton);
+    this.showImport();
     let loading = false;
     const update = () => {
-      button.disabled =
+      this.importButton.disabled = button.disabled =
         loading || !this.baseline || this.busy || this.locked || this.state === "loading";
     };
     this.addEventListener("state", update);

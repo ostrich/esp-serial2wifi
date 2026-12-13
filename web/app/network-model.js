@@ -155,7 +155,7 @@ export function draftFrom(kind, config) {
       : { channel: String(source.channel), address: source.address || "192.168.4.1" })
   };
 }
-const fields = {
+export const fields = {
   station: [
     "ssid",
     "security",

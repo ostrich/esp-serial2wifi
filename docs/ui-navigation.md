@@ -25,6 +25,20 @@ are `#/network`, `#/serial`, `#/integrations`, `#/diagnostics`, `#/settings`,
 form's loaded state before interacting. A dirty-form departure may ask to discard
 changes; do not bypass that as a default route.
 
+## Device settings → configuration preview
+
+Verified 2026-12-13 in the local Chrome 151 headless fixture at 1440 × 900,
+device scale factor 1. See `tests/web/test_management_browser.mjs`.
+
+Open `#/settings` and wait for `#management-description[data-state=clean]`.
+Expand **Configuration export & import** and select a JSON file in **Preview a
+configuration file**. Wait for the comparison or error in `#configuration`.
+Expand a changed section to inspect differences. On the named screen, **Load
+from file** fills the corresponding form. **Discard changes** restores its saved
+values. Return to Device settings and choose **Close file** to remove the preview.
+For a defaults preview, choose **Restore defaults** in a loaded section, then
+discard the draft. These routes need no Save action.
+
 ## Serial & MCU → terminal
 
 Open `#/serial`, wait for UART settings to load, and let the terminal restore

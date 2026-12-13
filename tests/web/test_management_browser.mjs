@@ -68,6 +68,111 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
     );
     assert.equal(await run(() => window.__managementTest.posts.length), 0);
   });
+  await check(
+    "Configuration export, password filtering, comparison and draft-only import",
+    async () => {
+      await run(() => {
+        const panel = document.querySelector("#configuration");
+        panel.open = true;
+        const create = URL.createObjectURL,
+          click = HTMLAnchorElement.prototype.click;
+        URL.createObjectURL = (blob) => {
+          window.exported = blob;
+          return create.call(URL, blob);
+        };
+        HTMLAnchorElement.prototype.click = () => {};
+        window.restoreDownload = () => {
+          URL.createObjectURL = create;
+          HTMLAnchorElement.prototype.click = click;
+        };
+        window.__managementTest["/api/v1/integrations"].mqtt.password = "NEVER-EXPORT";
+        panel.querySelector("button").click();
+      });
+      await page.wait("!!window.exported");
+      const json = await run(async () => {
+        window.restoreDownload();
+        return await window.exported.text();
+      });
+      assert(!/password|NEVER-EXPORT|sample|sequence/i.test(json));
+      const config = JSON.parse(json);
+      assert.equal(config.sections.uart.baud, 115200);
+      assert.equal(config.sections.station.ssid, "demo-router");
+      assert.equal(config.sections.mqtt.port, 1883);
+      await run(async () => {
+        const data = JSON.parse(await window.exported.text());
+        window.compareFile = () => {
+          const input = document.querySelector("#configuration input"),
+            transfer = new DataTransfer();
+          transfer.items.add(new File([JSON.stringify(data)], "settings.json"));
+          input.files = transfer.files;
+          input.dispatchEvent(new Event("change"));
+        };
+        data.sections.description.description = "<b>New device</b>";
+        data.sections.mqtt.host = "new.example";
+        data.sections.clock.timezone_offset = 99;
+        data.sections.mqtt.password = "rejected";
+        window.compareFile();
+        delete data.sections.mqtt.password;
+      });
+      await page.wait(
+        "document.querySelector('#configuration').textContent.includes('Cannot compare')"
+      );
+      await run(() => window.compareFile());
+      await page.wait(
+        "document.querySelector('#configuration').textContent.includes('New device')"
+      );
+      assert.equal(await run(() => document.querySelector("#configuration b")), null);
+      assert.equal(
+        await run(() => document.querySelector("#management-clock [data-import]").hidden),
+        true
+      );
+      assert.match(
+        await run(() => document.querySelector("#configuration").textContent),
+        /Cannot load.*timezone_offset/
+      );
+      assert.equal(
+        await run(() => document.querySelector("#management-description").dataset.state),
+        "clean"
+      );
+      await run(() => document.querySelector("#management-description [data-import]").click());
+      assert.equal(
+        await run(() => document.querySelector("#management-description-description").value),
+        "<b>New device</b>"
+      );
+      assert.equal(await run(() => window.__managementTest.posts.length), 0);
+      await run(() => {
+        document.querySelector("#management-description [data-cancel]").click();
+        location.hash = "#/integrations";
+      });
+      await page.wait("document.querySelector('#management-mqtt')?.dataset.state==='clean'");
+      await run(() => document.querySelector("#management-mqtt [data-import]").click());
+      assert.deepEqual(
+        await run(() => {
+          const f = document.querySelector("#management-mqtt");
+          return [
+            f.elements.host.value,
+            f.elements.password_action.value,
+            f.elements.password.value,
+            f.querySelector("[type=submit]").disabled
+          ];
+        }),
+        ["new.example", "replace", "", true]
+      );
+      await run(() => {
+        document.querySelector("#management-mqtt [data-cancel]").click();
+        location.hash = "#/settings";
+      });
+      await page.wait("document.querySelector('#management-description')?.dataset.state==='clean'");
+      await run(() => {
+        document.querySelector("#configuration button:last-child").click();
+        document.querySelector("#configuration").open = false;
+      });
+      assert.equal(
+        await run(() => document.querySelector("#management-description [data-import]").hidden),
+        true
+      );
+    }
+  );
   await check("Settings: grouped save/readback and GPIO conflicts", async () => {
     await run(() => {
       const f = document.querySelector("#management-description");

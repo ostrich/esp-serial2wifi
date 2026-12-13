@@ -109,6 +109,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             "/__test/core.js",
             "/__test/management.js",
             "/__test/serial-model.js",
+            "/__test/network-model.js",
             "/__test/status.js",
         ):
             name = urllib.parse.urlsplit(self.path).path.rsplit("/", 1)[1]
