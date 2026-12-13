@@ -957,7 +957,7 @@ function mountDiagnostics(container, api, notice) {
       if (destroyed) return;
       if (log.ingest(packet, { snapshot: true })) {
         const tail = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 4;
-        pre.textContent = log.text;
+        log.render(pre);
         if (tail) pre.scrollTop = pre.scrollHeight;
       }
       logState.textContent =

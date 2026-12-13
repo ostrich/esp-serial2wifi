@@ -423,7 +423,7 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
   });
   function show() {
     const position = pre.scrollTop;
-    pre.textContent = format.value === "hex" ? log.hex : log.text;
+    log.render(pre, format.value === "hex");
     pre.scrollTop = follow ? pre.scrollHeight : position;
     trimmed.hidden = !(format.value === "hex" ? log.hexTrimmedBytes : log.trimmedBytes);
     trimmed.textContent =

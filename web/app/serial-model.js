@@ -51,6 +51,19 @@ export function decodeCapture(v) {
     throw new Error("Capture byte count mismatch");
   return bytes;
 }
+// Format binary packets once, only if the user displays the hex view.
+function chunkText(chunk) {
+  if (chunk.raw) {
+    const bytes = chunk.raw;
+    chunk.text = Array.from(
+      bytes,
+      (b, i) =>
+        b.toString(16).padStart(2, "0") + ((i + 1) % 16 && i + 1 < bytes.length ? " " : "\n")
+    ).join("");
+    chunk.raw = null;
+  }
+  return chunk.text;
+}
 export class CaptureLog {
   constructor({ maxBytes = 1048576, maxLines = 10000 } = {}) {
     this.maxBytes = maxBytes;
@@ -59,6 +72,7 @@ export class CaptureLog {
     this.clear();
   }
   clear() {
+    this.display = null;
     this.hexChunks = [];
     this.hexBytes = 0;
     this.hexLines = 0;
@@ -72,24 +86,45 @@ export class CaptureLog {
     this.skipLF = false;
   }
   get hex() {
-    // Format each retained packet only on first display in hex mode.
-    return this.hexChunks
-      .map((chunk) => {
-        if (chunk.raw) {
-          const bytes = chunk.raw;
-          chunk.text = Array.from(
-            bytes,
-            (b, i) =>
-              b.toString(16).padStart(2, "0") + ((i + 1) % 16 && i + 1 < bytes.length ? " " : "\n")
-          ).join("");
-          chunk.raw = null;
-        }
-        return chunk.text;
-      })
-      .join("");
+    return this.hexChunks.map(chunkText).join("");
   }
   get text() {
     return this.chunks.map((c) => c.text).join("");
+  }
+  // One output element per log. Bound text-node sizes so an append or prefix
+  // trim only edits the edges. Changing format or clearing resets the view.
+  render(pre, hex = false) {
+    const chunks = hex ? this.hexChunks : this.chunks;
+    if (this.display !== chunks) {
+      pre.replaceChildren();
+      this.display = chunks;
+      this.drawn = this.removed = 0;
+    }
+    while (this.removed) {
+      const first = pre.firstChild;
+      if (first.length > this.removed) {
+        first.deleteData(0, this.removed);
+        this.removed = 0;
+      } else {
+        this.removed -= first.length;
+        first.remove();
+      }
+    }
+    while (this.drawn < chunks.length) {
+      const text = chunkText(chunks[this.drawn++]);
+      if (pre.lastChild && pre.lastChild.length + text.length <= 4096)
+        pre.lastChild.appendData(text);
+      else pre.append(text);
+    }
+  }
+  shift(chunks) {
+    const chunk = chunks.shift();
+    if (this.display === chunks && this.drawn) {
+      this.drawn--;
+      // DOM offsets are UTF-16 code units, independent of byte limits.
+      this.removed += chunk.text.length;
+    }
+    return chunk;
   }
   get lineCount() {
     return this.lines + (this.bytes && !this.chunks.at(-1).text.endsWith("\n") ? 1 : 0);
@@ -106,7 +141,7 @@ export class CaptureLog {
     this.bytes += bytes;
     this.lines += lines;
     while (this.bytes > this.maxBytes || this.lineCount > this.maxLines) {
-      const c = this.chunks.shift();
+      const c = this.shift(this.chunks);
       this.bytes -= c.bytes;
       this.lines -= c.lines;
       this.trimmedBytes += c.bytes;
@@ -156,7 +191,7 @@ export class CaptureLog {
       this.hexChunks.length &&
       (this.hexBytes > this.maxBytes || this.hexLines > this.maxLines)
     ) {
-      const c = this.hexChunks.shift();
+      const c = this.shift(this.hexChunks);
       this.hexBytes -= c.bytes;
       this.hexLines -= c.lines;
       this.hexTrimmedBytes += c.bytes;

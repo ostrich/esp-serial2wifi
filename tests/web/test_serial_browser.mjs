@@ -5,6 +5,50 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
   const fixture = JSON.parse(
     await readFile(new URL("../support/fixtures/api-v1.json", import.meta.url))
   )["/api/v1/serial"];
+  await check(
+    "Incremental capture keeps text nodes, trims exact Unicode and hex prefixes, and clears",
+    async () => {
+      const result = await run(async () => {
+        const { CaptureLog } = await import("/__test/serial-model.js");
+        const log = new CaptureLog({ maxBytes: 8300, maxLines: 1000 });
+        const pre = document.createElement("pre");
+        const data = new TextEncoder().encode("雪😀".repeat(110));
+        let end = 0;
+        const append = () => {
+          log.ingest({
+            schema: 1,
+            boot: 1,
+            epoch: 0,
+            start: end,
+            end: end + data.length,
+            reason: null,
+            lost: 0,
+            encoding: "base64",
+            data: btoa(String.fromCharCode(...data))
+          });
+          end += data.length;
+        };
+        for (const hex of [false, true, false]) {
+          for (let i = 0; i < 45; i++) {
+            append();
+            if (i % 7 === 0) append();
+            log.render(pre, hex);
+            if (pre.textContent !== (hex ? log.hex : log.text)) return "trim";
+          }
+        }
+        log.clear();
+        log.render(pre);
+        if (pre.childNodes.length) return "clear";
+        append();
+        log.render(pre);
+        const first = pre.firstChild;
+        append();
+        log.render(pre);
+        return pre.firstChild === first && pre.textContent === log.text;
+      });
+      assert.equal(result, true);
+    }
+  );
   const mock = () => {
     const real = window.fetch.bind(window);
     window.__serialOriginalFetch = real;
