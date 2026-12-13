@@ -310,7 +310,7 @@ export async function testManagementRecovery({
   await fresh("settings");
   await page.wait("document.querySelector('#management-description')?.dataset.state==='clean'");
   await check(
-    "Lost restart reply reconciles from observed uptime without a second POST",
+    "Lost restart reply reconciles from a new boot ID at unchanged uptime without a second POST",
     async () => {
       await run(() => {
         t.dropRestart = true;

@@ -98,6 +98,7 @@ void ICACHE_FLASH_ATTR user_init(void) {
   // Init gpio pin registers
   gpio_init();
   gpio_output_set(0, 0, 0, (1 << 15)); // some people tie it to GND, gotta ensure it's disabled
+  consoleInit(); // Establish the capture boot ID before UART or HTTP can use it.
   // init UART
   uart_init(CALC_UARTMODE(flashConfig.data_bits, flashConfig.parity, flashConfig.stop_bits),
             flashConfig.baud_rate, 115200);

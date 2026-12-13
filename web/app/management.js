@@ -1,4 +1,10 @@
-import { serialErrorFields, serialErrorSummary, uptime, signalText } from "./status.js";
+import {
+  deviceRestarted,
+  serialErrorFields,
+  serialErrorSummary,
+  uptime,
+  signalText
+} from "./status.js";
 import { DraftForm, copy, download } from "./core.js";
 import { CaptureLog } from "./serial-model.js";
 import { el } from "./core.js";
@@ -229,15 +235,7 @@ export function mountManagement(container, api, notice, kind = "settings") {
   }
   function observeRestart(s) {
     if (restarting && restarting.sent) {
-      const old = restarting.before;
-      if (
-        old &&
-        ((s.system.uptime_ms !== null &&
-          old.system.uptime_ms !== null &&
-          s.system.uptime_ms < old.system.uptime_ms) ||
-          s.firmware.version !== old.firmware.version ||
-          s.firmware.slot !== old.firmware.slot)
-      ) {
+      if (deviceRestarted(restarting.before, s)) {
         restarting = null;
         restartText = "ESP Serial2WiFi restarted and is responding.";
       } else if (Date.now() - restarting.at > 30000) {

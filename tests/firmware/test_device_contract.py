@@ -64,6 +64,7 @@ assert (
     "restoreOk || wifiSetupDefaults()" in source
     and "!restoreOk && defaultsReady && !configSave()" in source
 )
+assert source.index("consoleInit();") < source.index("httpdInit(builtInUrls, 80);")
 make = SourceText((ROOT / "Makefile").read_text())
 for name in ("MCU_RESET_PIN", "MCU_ISP_PIN", "LED_CONN_PIN", "LED_SERIAL_PIN"):
     assert name + " ?= -1" in make

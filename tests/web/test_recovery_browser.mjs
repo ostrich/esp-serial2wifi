@@ -94,7 +94,7 @@ function mock() {
     if (path.startsWith("/api/v1/network/") && method === "POST")
       return response({ id: 0, state: "idle", error: null });
     if (path === "/api/v1/settings/restart") {
-      t.data["/api/v1/status"].system.uptime_ms = 1;
+      t.data["/api/v1/status"].serial.boot_id++;
       if (t.dropRestart) throw new TypeError("Lost restart reply");
       return response({ accepted: true });
     }

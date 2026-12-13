@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
+  deviceRestarted,
   validStatus,
   validCapabilities,
   health,
@@ -9,6 +10,11 @@ import {
   serialErrorSummary,
   serialErrorFields
 } from "../../web/app/status.js";
+const boot = (boot_id, uptime_ms) => ({ serial: { boot_id }, system: { uptime_ms }, firmware: {} });
+assert(deviceRestarted(boot(12, 100), boot(13, 200)));
+assert(!deviceRestarted(boot(12, 100), boot(12, 90)));
+assert(deviceRestarted(boot(0, 100), boot(0, 90)));
+assert(!deviceRestarted(boot(0, null), boot(0, 90)));
 const fixtures = JSON.parse(
   await readFile(new URL("../support/fixtures/api-v1.json", import.meta.url), "utf8")
 );

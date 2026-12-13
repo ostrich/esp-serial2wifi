@@ -26,7 +26,13 @@ uint32_t system_get_free_heap_size(void){return streamHeap;}
 #include "console.h"
 """
     + ring
+    + console[
+        console.index("void ICACHE_FLASH_ATTR consoleInit()") : console.index(
+            "// Read-only diagnostics"
+        )
+    ]
     + r"""
+uint32_t os_random(void){static unsigned calls;return calls++?42:0;}
 static unsigned now=1,waits,wakes;
 void httpdWakeStream(void){wakes++;}
 unsigned system_get_time(void){return now;}
@@ -93,7 +99,10 @@ static void measure(void){
 }
 int main(void){
  measure();
- console_boot=42;console_epoch=0;ConsoleCapture w;
+ ConsoleCapture w;
+ consoleInit();assert(consoleBootId()==1);
+ console_write_char('x');consoleInit();assert(consoleBootId()==42);
+ consoleCapture(&w,true,1,0,1);assert(!strcmp(w.reason,"restart")&&!w.length);
  assert(request(apiSerialCapture,NULL)==200);printf("empty\t%s\n",output);
  for(unsigned i=0;i<1300;i++)console_write_char((char)i);
  consoleCapture(&w,false,0,0,0);assert(w.start==277&&w.end==1300&&w.length==1023&&!w.reason);

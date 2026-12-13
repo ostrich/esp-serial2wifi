@@ -37,6 +37,18 @@ export function validCapabilities(value) {
   );
 }
 
+// Older firmware reported zero on every boot. Use uptime only for those builds.
+export function deviceRestarted(old, next) {
+  if (!old) return false;
+  if (old.firmware.version !== next.firmware.version || old.firmware.slot !== next.firmware.slot)
+    return true;
+  if (old.serial.boot_id && next.serial.boot_id) return old.serial.boot_id !== next.serial.boot_id;
+  return (
+    old.system.uptime_ms !== null &&
+    next.system.uptime_ms !== null &&
+    next.system.uptime_ms < old.system.uptime_ms
+  );
+}
 export function validStatus(value) {
   if (
     !object(value) ||

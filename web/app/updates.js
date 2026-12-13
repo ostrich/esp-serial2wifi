@@ -5,6 +5,7 @@ import {
   checkPages,
   bootOutcome
 } from "./update-model.js";
+import { deviceRestarted } from "./status.js";
 import { el } from "./core.js";
 export function mountUpdates(container, api, notice, kind = "firmware") {
   const firmware = kind === "firmware",
@@ -615,13 +616,7 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
         );
     },
     updateStatus(s) {
-      const changed =
-        previousStatus &&
-        (s.firmware.version !== previousStatus.firmware.version ||
-          s.firmware.slot !== previousStatus.firmware.slot ||
-          (s.system.uptime_ms !== null &&
-            previousStatus.system.uptime_ms !== null &&
-            s.system.uptime_ms < previousStatus.system.uptime_ms));
+      const changed = deviceRestarted(previousStatus, s);
       previousStatus = s;
       if (!activation && firmware && info && changed) {
         if (busy) controller?.abort();

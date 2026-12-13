@@ -1,5 +1,6 @@
 import { ApiClient, createPoll, Notice, readPreference, savePreference } from "./core.js";
 import {
+  deviceRestarted,
   validStatus,
   validCapabilities,
   reportedAddress,
@@ -305,13 +306,7 @@ async function loadCapabilities() {
   return capFlight;
 }
 function success(value) {
-  const restarted =
-    snapshot &&
-    (value.firmware.version !== snapshot.firmware.version ||
-      value.firmware.slot !== snapshot.firmware.slot ||
-      (value.system.uptime_ms !== null &&
-        snapshot.system.uptime_ms !== null &&
-        value.system.uptime_ms < snapshot.system.uptime_ms));
+  const restarted = deviceRestarted(snapshot, value);
   serialReport = serialTracker.observe(value);
   snapshot = value;
   updated = new Date();
