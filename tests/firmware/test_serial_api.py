@@ -128,7 +128,11 @@ int main(void){
  assert(serialInputPending()&&request(apiSerialUART,valid)==409);
  assert(request(apiSerialReset,"action=reset_mcu")==409);
  assert(request(apiSerialSend,"hex=4142")==200);programmingCB=dummy;fire();assert(!sendBuffer&&sendCancelled==2&&txlen==4);programmingCB=NULL;
- room=100;assert(!serialInputPending());assert(request(apiSerialReset,"action=reset_mcu")==409&&!resets);flashConfig.reset_pin=12;
+ // A full terminal paste chunk must survive multiple UART pump passes.
+ char full[517]="hex=";for(unsigned i=0;i<256;i++)sprintf(full+4+2*i,"%02x",i);
+ assert(request(apiSerialSend,full)==200&&sendLength==256);room=100;fire();fire();fire();
+ assert(!sendBuffer&&txlen==260);for(unsigned i=0;i<256;i++)assert((uint8_t)tx[4+i]==i);
+ assert(!serialInputPending());assert(request(apiSerialReset,"action=reset_mcu")==409&&!resets);flashConfig.reset_pin=12;
  assert(request(apiSerialReset,"action=reset_mcu")==200&&resets==1);
  console_write_char('a');assert(request(apiSerialClear,"action=clear_capture")==200);consoleCapture(&w,false,0,0,0);assert(!w.length);
 

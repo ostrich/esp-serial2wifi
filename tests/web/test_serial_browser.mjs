@@ -12,6 +12,7 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
       config: SERIAL_FIXTURE,
       posts: [],
       reads: 0,
+      configReads: 0,
       bytes: [],
       end: 0,
       boot: 42,
@@ -214,6 +215,7 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
         s.snapshot = packet;
         return response(packet);
       }
+      s.configReads++;
       if (s.configFailures) {
         s.configFailures--;
         return response({ error: {} }, 503);
@@ -243,6 +245,8 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
       await page.wait(
         "document.querySelector('#serial-terminal-state').textContent.includes('Serial port in use')"
       );
+      // One failed read, then a successful settings read shared with the terminal.
+      assert.equal(await run(() => window.__serialTest.configReads), 2);
       await run(() => {
         const original = window.Terminal.prototype.write;
         window.__originalReplayWrite = original;
@@ -776,21 +780,25 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
         const data = new DataTransfer();
         window.__serialTest.busySends = 2;
         window.__serialTest.pasteStart = window.__serialTest.posts.length;
-        data.setData("text/plain", "a".repeat(58) + "b".repeat(64) + "paste 雪");
+        data.setData(
+          "text/plain",
+          "a".repeat(250) + "b".repeat(14 * 256) + "c".repeat(241) + "paste 雪"
+        );
         document
           .querySelector("#serial-terminal textarea")
           .dispatchEvent(
             new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })
           );
       });
-      await page.wait("window.__serialTest.posts.length>=window.__serialTest.pasteStart+5");
+      // 4096 bytes including bracketed-paste markers, plus two definite busy retries.
+      await page.wait("window.__serialTest.posts.length>=window.__serialTest.pasteStart+18");
       const attempts = await run(() =>
         window.__serialTest.posts.slice(window.__serialTest.pasteStart).map((p) => p.v.hex)
       );
       assert.deepEqual(attempts, [
-        "1b5b3230307e" + "61".repeat(58),
-        ...Array(3).fill("62".repeat(64)),
-        "706173746520e99baa1b5b3230317e"
+        "1b5b3230307e" + "61".repeat(250),
+        ...Array(16).fill("62".repeat(256)),
+        "63".repeat(241) + "706173746520e99baa1b5b3230317e"
       ]);
       await page.screenshot("terminal-live.png");
     }

@@ -139,6 +139,7 @@ export function createTerminalConsole(api, handlers = {}) {
     retryAttempt = 0;
   let queue = [],
     queued = 0,
+    batch = 64,
     sending = false,
     cursor = null,
     initializing = true,
@@ -359,11 +360,9 @@ export function createTerminalConsole(api, handlers = {}) {
       pause("Paste exceeds 64 KiB. Paused; unsent input was cleared.");
       return;
     }
-    for (let i = 0; i < bytes.length; i += 64) {
-      const part = bytes.slice(i, i + 64);
-      queue.push(part);
-      queued += part.length;
-    }
+    // Send keys immediately. Larger pastes share the original byte buffer.
+    for (let i = 0; i < bytes.length; i += batch) queue.push(bytes.subarray(i, i + batch));
+    queued += bytes.length;
     drain();
   }
   function write(bytes, done) {
@@ -429,6 +428,8 @@ export function createTerminalConsole(api, handlers = {}) {
     write(bytes);
   }
   function setSettings(v) {
+    // Roughly 25 ms of 8N1 data, bounded by the old chunk and the API limit.
+    batch = Math.max(64, Math.min(256, Math.floor(v.baud / 400)));
     const key = v.baud + ":" + v.data_bits + v.parity + v.stop_bits;
     if (lineKey && lineKey !== key) {
       cursor = null;
@@ -438,8 +439,7 @@ export function createTerminalConsole(api, handlers = {}) {
     format.textContent =
       v.baud.toLocaleString() + " baud · " + v.data_bits + v.parity + v.stop_bits;
   }
-  async function start() {
-    await initialized;
+  async function start(config) {
     if (!term || controller || destroyed || !attached || !wanted || blocked()) return;
     const own = new AbortController();
     controller = own;
@@ -456,7 +456,8 @@ export function createTerminalConsole(api, handlers = {}) {
     };
     arm();
     try {
-      const config = await api.request("/api/v1/serial", {
+      // Reuse the read that triggered this open, never a cached reconnect value.
+      config ??= await api.request("/api/v1/serial", {
         signal: own.signal,
         retries: 0,
         validate: validSerial
@@ -507,7 +508,7 @@ export function createTerminalConsole(api, handlers = {}) {
       clearTimeout(watchdog);
     }
   }
-  function reconcile() {
+  function reconcile(config) {
     if (destroyed || !attached) return;
     update();
     if (initializing || !term || !wanted) return;
@@ -522,7 +523,7 @@ export function createTerminalConsole(api, handlers = {}) {
           : "Terminal paused while serial tools or settings are in use.";
       return;
     }
-    if (!controller && !retryTimer) start();
+    if (!controller && !retryTimer) start(config);
   }
   toggle.addEventListener("click", () => {
     if (wanted) pause();

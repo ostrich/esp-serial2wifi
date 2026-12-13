@@ -549,7 +549,7 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
     config = v;
     configReadAt = Date.now();
     terminal.setSettings(v);
-    terminal.refresh();
+    terminal.refresh(v);
     send.disabled = changing || programTx.busy || v.programming || v.queued_bytes > 0;
     reset.disabled = programTx.busy || v.reset_pin === null || v.programming || v.queued_bytes > 0;
     updateProgramControls();
