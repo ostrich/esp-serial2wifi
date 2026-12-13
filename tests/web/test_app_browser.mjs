@@ -308,7 +308,7 @@ try {
         // CDP navigation completion does not mean a same-document hash navigation
         // has committed. Reloading immediately can reload the prior Diagnostics URL.
         await page.wait(
-          "location.hash==='#/dashboard' && document.title==='ESP Serial2WiFi · Device overview'"
+          "location.hash==='#/dashboard' && document.title.endsWith(' · Device overview')"
         );
         await page.send("Page.reload", { ignoreCache: true });
         await page.wait(

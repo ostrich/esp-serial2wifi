@@ -21,7 +21,7 @@ export async function testBrandingBrowser({ page, run, check, viewport, noOverfl
   try {
     await reload("document.querySelector('#connection')?.dataset.state==='connected'");
     await check("ESP Serial2WiFi branding preserves configured identity", async () => {
-      assert.equal(await run(() => document.title), "ESP Serial2WiFi · Device overview");
+      assert.equal(await run(() => document.title), "recovery-demo · Device overview");
       assert.equal(
         await run(() => document.querySelector(".brand").getAttribute("aria-label")),
         "ESP Serial2WiFi dashboard"

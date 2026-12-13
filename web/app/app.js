@@ -305,10 +305,14 @@ async function loadCapabilities() {
     });
   return capFlight;
 }
+function updateTitle() {
+  document.title = (snapshot?.hostname || "ESP Serial2WiFi") + " · " + $("#title").textContent;
+}
 function success(value) {
   const restarted = deviceRestarted(snapshot, value);
   serialReport = serialTracker.observe(value);
   snapshot = value;
+  updateTitle();
   updated = new Date();
   stale = false;
   if (restarted) {
@@ -385,7 +389,7 @@ async function route() {
       $("#title").textContent = current === "dashboard" ? "Device overview" : link.textContent;
     } else link.removeAttribute("aria-current");
   }
-  document.title = "ESP Serial2WiFi · " + $("#title").textContent;
+  updateTitle();
   menu(false);
   $("#view").dataset.loaded = "";
   $("#refresh").disabled = true;

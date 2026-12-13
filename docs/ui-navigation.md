@@ -12,7 +12,7 @@ Prefer the automated test commands in
 ## Start → device overview
 
 Open the fixture origin's `/index.html`. Identify the page by the
-`ESP Serial2WiFi · Device overview` title, `Main navigation` landmark and
+`recovery-demo · Device overview` title, `Main navigation` landmark and
 `Refresh device` button. Readiness is `body[data-ready=true]` and the connection
 status showing the synthetic device `recovery-demo`. An empty description is blank.
 `/` redirects to `/index.html`.
