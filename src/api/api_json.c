@@ -154,6 +154,14 @@ void ICACHE_FLASH_ATTR apiJsonBool(ApiJson *writer, int value) {
 void ICACHE_FLASH_ATTR apiJsonBase64(ApiJson *j, const void *data, unsigned length,
                                      uint8_t (*byte)(const void *, unsigned)) {
   static const char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  // The size pass needs no payload reads. Batch complete quartets on the
+  // emission pass to keep the stack bounded and avoid tiny HTTP copies.
+  if (!j->emit) {
+    j->length += (length + 2) / 3 * 4;
+    return;
+  }
+  char b[64];
+  unsigned used = 0;
   for (unsigned i = 0; i < length; i += 3) {
     unsigned n = length - i;
     uint32_t v = (uint32_t)byte(data, i) << 16;
@@ -161,8 +169,13 @@ void ICACHE_FLASH_ATTR apiJsonBase64(ApiJson *j, const void *data, unsigned leng
       v |= (uint32_t)byte(data, i + 1) << 8;
     if (n > 2)
       v |= byte(data, i + 2);
-    char b[4] = {alphabet[v >> 18], alphabet[(v >> 12) & 63], n > 1 ? alphabet[(v >> 6) & 63] : '=',
-                 n > 2 ? alphabet[v & 63] : '='};
-    output(j, b, 4);
+    b[used++] = alphabet[v >> 18];
+    b[used++] = alphabet[(v >> 12) & 63];
+    b[used++] = n > 1 ? alphabet[(v >> 6) & 63] : '=';
+    b[used++] = n > 2 ? alphabet[v & 63] : '=';
+    if (used == sizeof b || n <= 3) {
+      output(j, b, used);
+      used = 0;
+    }
   }
 }

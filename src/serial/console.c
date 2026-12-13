@@ -140,6 +140,12 @@ void ICACHE_FLASH_ATTR consoleStreamConsume(unsigned length) {
       stream_offset += length;
       break;
     }
+    // Reuse the last block across short bursts while heap pressure is low.
+    // An empty retained block still counts against the normal block limit.
+    if (!stream_head->next && system_get_free_heap_size() >= 8192) {
+      stream_head->length = stream_offset = 0;
+      break;
+    }
     length -= available;
     struct StreamBlock *next = stream_head->next;
     os_free(stream_head);

@@ -85,6 +85,8 @@ static void measure(void){
  for(unsigned i=0;i<1000;i++){
    streamWrite('x');assert(consoleStreamPending()==1);consoleStreamConsume(1);
  }
+ assert(counted==0&&emits==22&&allocations-before==1);
+ streamHeap=7000;streamWrite('x');consoleStreamConsume(1);assert(!stream_head);streamHeap=24000;
  consoleStreamClose();
  fprintf(stderr,"1023 bytes: %u count-pass reads, %u emits; 1000 isolated bytes: %u FIFO allocations\n",counted,emits,allocations-before);
 }
@@ -132,7 +134,9 @@ int main(void){
 
  conn.url="/api/v1/serial/live";console_write_char('H');
  assert(request(apiSerialLive,NULL)==409&&!liveOwner);clients=0;
- failAlloc=true;assert(request(apiSerialLive,NULL)==503&&!liveOwner);failAlloc=false;
+ // No per-connection heap allocation is needed to open the live stream.
+ failAlloc=true;assert(request(apiSerialLive,NULL)==200&&liveOwner==&conn);failAlloc=false;
+ conn.conn=NULL;apiSerialLive(&conn);conn.conn=&socket;assert(!liveOwner);
  assert(request(apiSerialLive,"hex=41")==405&&!liveOwner);
  failSend=true;assert(request(apiSerialLive,NULL)==200&&!liveOwner&&!conn.cgiData&&disconnects==1);failSend=false;
  assert(request(apiSerialLive,NULL)==200&&liveOwner==&conn&&strstr(output,"event: ready"));

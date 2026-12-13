@@ -98,109 +98,74 @@ int ICACHE_FLASH_ATTR apiSerialCapture(HttpdConnData *conn) {
 }
 // One live browser stream owns a FIFO independent of lossy capture readers.
 // HTTP/1.0 close-delimited SSE needs no chunked framing or response-sized ring copy.
-typedef struct {
-  uint32_t heartbeat;
-} LiveCapture;
+// Only the owner can advance the stream or its heartbeat.
+static uint32_t heartbeat;
 static HttpdConnData *liveOwner;
 static int ICACHE_FLASH_ATTR liveEmit(void *context, const char *data, size_t length) {
   return httpdSend(context, data, length);
 }
 int ICACHE_FLASH_ATTR apiSerialLive(HttpdConnData *conn) {
-  LiveCapture *live = conn->cgiData;
-  if (!conn->conn) {
-    if (live)
-      os_free(live);
-    conn->cgiData = NULL;
-    if (liveOwner == conn) {
-      consoleStreamClose();
-      liveOwner = NULL;
-    }
-    return HTTPD_CGI_DONE;
-  }
-  if (!live) {
+  if (!conn->conn)
+    goto close;
+  const bool opening = liveOwner != conn;
+  ConsoleCapture window;
+  if (opening) {
     if (!apiRead(conn))
       return HTTPD_CGI_DONE;
-    if (liveOwner || programmingCB || serbridgeInMCUFlashing() || serbridge_client_count())
+    if (liveOwner || programmingCB || serbridgeInMCUFlashing() || serbridge_client_count() ||
+        !consoleStreamOpen())
       return apiError(conn, 409, "TERMINAL_BUSY",
                       "Close the other live terminal or finish programming first.");
-    live = os_zalloc(sizeof(*live));
-    if (!live)
-      return apiError(conn, 503, "TERMINAL_MEMORY", "Not enough memory for a live terminal.");
-    if (!consoleStreamOpen()) {
-      os_free(live);
-      return apiError(conn, 409, "TERMINAL_BUSY", "Another live terminal owns the output stream.");
-    }
     // UART/HTTP tasks are cooperative: snapshot after opening the FIFO, without
     // yielding, so its first byte starts exactly where this history ends.
-    ConsoleCapture window;
     consoleCapture(&window, false, 0, 0, 0);
-    live->heartbeat = system_get_time();
-    conn->cgiData = live;
     liveOwner = conn;
     httpdStartResponse(conn, 200);
     httpdHeader(conn, "Content-Type", "text/event-stream");
     httpdHeader(conn, "Cache-Control", "no-store");
     httpdEndHeaders(conn);
     httpdReleaseHeaders(conn);
-    // History is output-only. The browser must finish parsing it with replies muted.
-    int sent = httpdSend(conn, "event: ready\ndata: ", -1);
-    ApiJson json;
-    apiJsonInit(&json, liveEmit, conn);
-    captureFormat(&json, &window);
-    if (!httpdSend(conn, "\n\n", 2))
-      sent = 0;
-    if (!sent || !json.okay) {
-      consoleStreamClose();
-      os_free(live);
-      conn->cgiData = NULL;
-      liveOwner = NULL;
-      espconn_disconnect(conn->conn);
-      return HTTPD_CGI_DONE;
-    }
-    return HTTPD_CGI_MORE;
-  }
-  if (programmingCB || serbridgeInMCUFlashing() || serbridge_client_count()) {
+  } else if (programmingCB || serbridgeInMCUFlashing() || serbridge_client_count()) {
     httpdSend(conn, "event: stopped\ndata: ", -1);
     httpdSend(conn,
               serbridge_client_count() ? "TCP serial client connected" : "Programming started", -1);
     httpdSend(conn, "\n\n", 2);
-    consoleStreamClose();
-    os_free(live);
-    conn->cgiData = NULL;
-    liveOwner = NULL;
-    return HTTPD_CGI_DONE;
+    goto close;
+  } else {
+    consoleStreamCapture(&window);
+    if (!window.length && !window.reason) {
+      if ((uint32_t)(system_get_time() - heartbeat) >= 1000000U) {
+        httpdSend(conn, ": alive\n\n", -1);
+        heartbeat = system_get_time();
+      } else
+        httpdWait(conn, 30);
+      return HTTPD_CGI_MORE;
+    }
   }
-  ConsoleCapture window;
-  consoleStreamCapture(&window);
-  if (window.length || window.reason) {
-    httpdSend(conn, "event: output\ndata: ", -1);
-    ApiJson json;
-    apiJsonInit(&json, liveEmit, conn);
-    captureFormat(&json, &window);
-    httpdSend(conn, "\n\n", 2);
-    if (!json.okay) {
-      consoleStreamClose();
-      os_free(live);
-      conn->cgiData = NULL;
-      liveOwner = NULL;
-      espconn_disconnect(conn->conn);
-      return HTTPD_CGI_DONE;
-    }
+
+  // Ready history is output-only. Only live output advances the FIFO.
+  ApiJson json;
+  apiJsonInit(&json, liveEmit, conn);
+  json.okay = httpdSend(conn, opening ? "event: ready\ndata: " : "event: output\ndata: ", -1);
+  captureFormat(&json, &window);
+  if (!json.okay || !httpdSend(conn, "\n\n", 2)) {
+    espconn_disconnect(conn->conn);
+    goto close;
+  }
+  if (!opening) {
+    if (window.reason)
+      goto close;
     consoleStreamConsume(window.length);
-    live->heartbeat = system_get_time();
-    if (window.reason) {
-      consoleStreamClose();
-      os_free(live);
-      conn->cgiData = NULL;
-      liveOwner = NULL;
-      return HTTPD_CGI_DONE;
-    }
-  } else if ((uint32_t)(system_get_time() - live->heartbeat) >= 1000000U) {
-    httpdSend(conn, ": alive\n\n", -1);
-    live->heartbeat = system_get_time();
-  } else
-    httpdWait(conn, 30);
+  }
+  heartbeat = system_get_time();
   return HTTPD_CGI_MORE;
+
+close:
+  if (liveOwner == conn) {
+    consoleStreamClose();
+    liveOwner = NULL;
+  }
+  return HTTPD_CGI_DONE;
 }
 static void ICACHE_FLASH_ATTR serialFormat(ApiJson *j, const void *unused) {
   (void)unused;

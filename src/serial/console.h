@@ -15,7 +15,7 @@ void consoleCapture(ConsoleCapture *, bool supplied, uint32_t boot, uint32_t epo
 uint8_t consoleCaptureByte(const ConsoleCapture *, unsigned index);
 void consoleCaptureClear(void);
 // One live consumer, starting at the current UART tail. Payload blocks are
-// allocated only while needed and freed as they are copied into HTTP frames.
+// released as we drain, retaining at most one idle block until close.
 bool consoleStreamOpen(void);
 void consoleStreamClose(void);
 void consoleStreamCapture(ConsoleCapture *);
