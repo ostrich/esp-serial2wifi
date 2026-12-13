@@ -8,6 +8,21 @@
 #include "cgiwifi.h"
 #include "wifi_recovery.h"
 
+// Keep the boot identity separate from the mutable SDK-backed settings.
+// Comparing the names also clears the reminder when a change is undone.
+static char bootHost[32], bootService[32];
+static uint8_t bootMDNS;
+void ICACHE_FLASH_ATTR networkRememberIdentity(void) {
+  os_memcpy(bootHost, flashConfig.hostname, sizeof bootHost);
+  os_memcpy(bootService, flashConfig.mdns_servername, sizeof bootService);
+  bootMDNS = flashConfig.mdns_enable;
+}
+bool ICACHE_FLASH_ATTR networkRestartRequired(void) {
+  return bootMDNS != flashConfig.mdns_enable ||
+         os_strncmp(bootHost, flashConfig.hostname, sizeof bootHost) ||
+         os_strncmp(bootService, flashConfig.mdns_servername, sizeof bootService);
+}
+
 /* One pending change, one bounded scan. No retained request pointers/secrets in receipts. */
 enum { CHANGE_NONE, CHANGE_STATION, CHANGE_AP, CHANGE_IDENTITY };
 enum { OP_IDLE, OP_ACCEPTED, OP_APPLYING, OP_APPLIED, OP_FAILED };
@@ -77,6 +92,8 @@ static void ICACHE_FLASH_ATTR formatConfig(ApiJson *j, const void *data) {
   const ReadConfig *c = data;
   apiJsonLiteral(j, "{\"schema\":1,\"operation\":");
   receipt(j, NULL);
+  apiJsonLiteral(j, ",\"restart_required\":");
+  apiJsonBool(j, networkRestartRequired());
   apiJsonLiteral(j, ",\"mode\":");
   unsigned mode = wifi_get_opmode() & 3;
   apiJsonString(j,

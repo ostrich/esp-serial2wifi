@@ -231,9 +231,15 @@ export function mountManagement(container, api, notice, kind = "settings") {
   function showRestart() {
     if (destroyed) return;
     if (restartButton) restartButton.disabled = !!restarting;
-    if (restartMessage) restartMessage.textContent = restartText;
+    if (restartMessage)
+      restartMessage.textContent =
+        restartText ||
+        (current?.restart_required
+          ? "Restart required to apply the saved hostname or mDNS settings."
+          : "");
   }
   function observeRestart(s) {
+    if (current && deviceRestarted(snapshot, s)) current.restart_required = false;
     if (restarting && restarting.sent) {
       if (deviceRestarted(restarting.before, s)) {
         restarting = null;

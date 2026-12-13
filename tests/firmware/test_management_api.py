@@ -25,7 +25,8 @@ void system_restart(void);
 FlashConfig flashConfig;
 void (*programmingCB)(char *,short);
 uint8_t wifiState;
-static bool failSave,busy;
+static bool failSave,busy,needsRestart;
+bool networkRestartRequired(void){return needsRestart;}
 static unsigned writes;
 static int code;
 static size_t used;
@@ -73,7 +74,8 @@ static int request(const char *kind,const char *body){
 }
 int main(void){
  strcpy(flashConfig.hostname,"original");flashConfig.mdns_enable=true;strcpy(flashConfig.mdns_servername,"original-mdns");strcpy(flashConfig.mqtt_password,"SAVED-SECRET");
- assert(request("settings",NULL)==200&&!strstr(output,"SAVED-SECRET"));
+ assert(request("settings",NULL)==200&&!strstr(output,"SAVED-SECRET")&&strstr(output,"\"restart_required\":false"));
+ needsRestart=true;assert(request("settings",NULL)==200&&strstr(output,"\"restart_required\":true"));needsRestart=false;
  assert(request("integrations",NULL)==200&&!strstr(output,"SAVED-SECRET"));
  assert(request("description","description=Recovery%20console")==200&&writes==1&&!pending);
  assert(!strcmp(flashConfig.hostname,"original")&&!strcmp(flashConfig.sys_descr,"Recovery console")&&flashConfig.mdns_enable&&!strcmp(flashConfig.mdns_servername,"original-mdns"));

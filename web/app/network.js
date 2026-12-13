@@ -1,5 +1,5 @@
 import { DraftForm } from "./core.js";
-import { reportedAddress } from "./status.js";
+import { deviceRestarted, reportedAddress } from "./status.js";
 import {
   networkPath,
   validNetwork,
@@ -91,6 +91,8 @@ export function mountNetwork(container, api, notice) {
                 : "Waiting for status";
       details.append(el("dt", "Status"), el("dd", state));
     }
+    if (config.restart_required)
+      details.append(el("dt", "Hostname & discovery"), el("dd", "Restart required"));
     overview.replaceChildren(heading, mode, details);
     const apSave = body.querySelector("#network-ap [type=submit]");
     if (apSave)
@@ -808,6 +810,7 @@ export function mountNetwork(container, api, notice) {
         "Leave Network? You’ll lose unsaved changes. Any save already sent to ESP Serial2WiFi will continue."
       ),
     updateStatus: (status) => {
+      if (config && deviceRestarted(runtime, status)) config.restart_required = false;
       runtime = status;
       showConnection();
     },

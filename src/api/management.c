@@ -1,5 +1,6 @@
 #include <esp8266.h>
 #include "management.h"
+#include "network.h"
 #include "api_request.h"
 #include "operation.h"
 #include "config.h"
@@ -148,7 +149,7 @@ static void ICACHE_FLASH_ATTR settings(ApiJson *j, const void *unused) {
   RAW(j, "{\"schema\":1,\"sequence\":");
   apiJsonUnsigned(j, flashConfig.seq);
   RAW(j, ",\"restart_required\":");
-  apiJsonBool(j, false);
+  apiJsonBool(j, networkRestartRequired());
   RAW(j, ",\"pending_apply\":");
   apiJsonBool(j, pending != 0);
   TEXT(j, ",\"identity\":{\"hostname\":", flashConfig.hostname);

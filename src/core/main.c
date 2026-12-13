@@ -11,6 +11,7 @@
 
 #include <esp8266.h>
 #include "routes.h"
+#include "network.h"
 #include "cgiwifi.h"
 #include "espfs.h"
 #include "uart.h"
@@ -112,6 +113,7 @@ void ICACHE_FLASH_ATTR user_init(void) {
   serledInit();
   // Wifi
   bool defaultsReady = restoreOk || wifiSetupDefaults();
+  networkRememberIdentity();
   wifiInit();
   if (!restoreOk && defaultsReady && !configSave())
     os_printf("Could not save initial settings; setup will run again after restart\n");

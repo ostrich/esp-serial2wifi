@@ -340,7 +340,9 @@ export class NetworkTransaction extends EventTarget {
           this.stage(
             "connected",
             kind === "identity"
-              ? "Saved. Restart ESP Serial2WiFi to use the new hostname or mDNS settings."
+              ? c.restart_required === false
+                ? "Saved."
+                : "Saved. Restart ESP Serial2WiFi to use the new hostname or mDNS settings."
               : "Connected. Network settings saved."
           );
           return this.receipt;

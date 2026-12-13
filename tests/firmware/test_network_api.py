@@ -15,6 +15,7 @@ header = r"""
 #include "api_request.c"
 #include "network_config.c"
 #include "ap_network.c"
+#define os_strncmp strncmp
 #include "network.c"
 FlashConfig flashConfig;
 static uint8_t mode=2,autoconnect=1;
@@ -87,7 +88,7 @@ static void setup(void){
  memset(&change,0,sizeof(change));memset(&sta,0,sizeof(sta));memset(&ap,0,sizeof(ap));memset(&flashConfig,0,sizeof(flashConfig));
  strcpy((char*)sta.ssid,"old");strcpy((char*)sta.password,"SECRET-STA");
  strcpy((char*)ap.ssid,"recovery");ap.ssid_len=8;strcpy((char*)ap.password,"SECRET-AP");ap.channel=1;ap.authmode=AUTH_WPA2_PSK;ap.max_connection=4;
- strcpy(flashConfig.hostname,"demo");strcpy(flashConfig.mdns_servername,"core");
+ strcpy(flashConfig.hostname,"demo");strcpy(flashConfig.mdns_servername,"core");networkRememberIdentity();
  connection.conn=&socket;mode=2;apIP=(struct ip_info){.ip={.addr=0x0104a8c0},.netmask={.addr=0x00ffffff},.gw={.addr=0x0104a8c0}};
  apLease=(struct dhcps_lease){.enable=true,.start_ip={.addr=0x0204a8c0},.end_ip={.addr=0x6404a8c0}};
  dhcps=true;ipCalls=failIPAt=0;memset(&addressTimer,0,sizeof addressTimer);
@@ -133,7 +134,17 @@ int main(void){
  setup();failReadback=true;assert(request(apiNetworkAP,apBody)==202);applyAll();assert(change.state==OP_FAILED);
  setup();assert(request(apiNetworkAP,apBody)==202);applyAll();assert(change.state==OP_APPLIED&&mode==2&&ap.channel==6&&ap.max_connection==4);
  setup();assert(request(apiNetworkStation,"ssid=different&security=protected&password_action=keep&password=&bssid=&dhcp=true&address=&mask=&gateway=&dns1=&dns2=")==422);
+ setup();assert(!networkRestartRequired());failSave=true;
+ assert(request(apiNetworkIdentity,"hostname=failed&mdns=true&mdns_name=other")==202);applyAll();
+ assert(change.state==OP_FAILED&&!networkRestartRequired());
  setup();assert(request(apiNetworkIdentity,"hostname=new-host&mdns=true&mdns_name=core")==202);applyAll();assert(change.state==OP_APPLIED&&!strcmp(flashConfig.hostname,"new-host"));
+ assert(networkRestartRequired()&&request(apiNetwork,NULL)==200&&strstr(output,"\"restart_required\":true"));
+ assert(request(apiNetworkIdentity,"hostname=demo&mdns=false&mdns_name=core")==202);applyAll();
+ assert(!networkRestartRequired());
+ assert(request(apiNetworkIdentity,"hostname=demo&mdns=true&mdns_name=core")==202);applyAll();
+ assert(networkRestartRequired());networkRememberIdentity();assert(!networkRestartRequired());
+ assert(request(apiNetworkIdentity,"hostname=demo&mdns=true&mdns_name=other")==202);applyAll();
+ assert(networkRestartRequired());
  setup();assert(request(apiNetworkScan,"action=start")==202&&mode==3&&scanPending&&autoconnect==1);
  struct bss_info entries[20];memset(entries,0,sizeof(entries));
  for(unsigned i=0;i<20;i++){entries[i].next.stqe_next=i==19?NULL:entries+i+1;memset(entries[i].ssid,'A'+i,32);entries[i].ssid_len=32;entries[i].rssi=-80+i;entries[i].bssid[0]=2;entries[i].bssid[5]=i;entries[i].channel=1;entries[i].authmode=AUTH_WPA2_PSK;}

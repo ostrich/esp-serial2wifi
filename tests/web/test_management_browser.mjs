@@ -309,6 +309,15 @@ export async function testManagementRecovery({
   });
   await fresh("settings");
   await page.wait("document.querySelector('#management-description')?.dataset.state==='clean'");
+  await check("Settings shows a pending identity restart after reload", async () => {
+    await run(() => {
+      t.data["/api/v1/settings"].restart_required = true;
+      document.querySelector("#management-reload").click();
+    });
+    await page.wait(
+      "document.querySelector('#view').textContent.includes('Restart required to apply')"
+    );
+  });
   await check(
     "Lost restart reply reconciles from a new boot ID at unchanged uptime without a second POST",
     async () => {
