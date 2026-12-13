@@ -95,7 +95,8 @@ static void os_timer_setfn(ETSTimer *t,void (*fn)(void *),void *arg){t->fn=fn;t-
 static void os_timer_arm(ETSTimer *t,unsigned ms,bool repeat){assert(ms==10&&!repeat);t->armed=true;}
 static unsigned serialPending,livePending,activeClients,heap=24000;
 static unsigned consoleStreamPending(void){return livePending;}
-int apiSerialLive(HttpdConnData *c){(void)c;return HTTPD_CGI_MORE;}
+static unsigned liveCalls;
+int apiSerialLive(HttpdConnData *c){if(c->conn)liveCalls++;return HTTPD_CGI_MORE;}
 static uint8_t serbridge_client_count(void){return activeClients;}
 static uint32_t serbridgePendingTx(void){return serialPending;}
 static unsigned system_get_free_heap_size(void){return heap;}
@@ -230,6 +231,13 @@ int main(void){
  activeClients=0;livePending=4096;httpdConnectCb(&sdk);c=sdk.reverse;c->requestType=HTTPD_METHOD_GET;c->cgi=reply;
  assert(httpdDeferRead(c)&&c->priv->readDeferred);c->priv->readDeferred=false;c->cgi=apiSerialLive;
  assert(!httpdDeferRead(c));httpdRetireConn(c);livePending=0;timerTick();
+ // A byte arrives just after a live CGI parks. Advance the simulated scheduler.
+ httpdConnectCb(&sdk);c=sdk.reverse;c->requestType=HTTPD_METHOD_GET;
+ strcpy(c->priv->head,"/api/read");c->url=c->priv->head;c->cgi=apiSerialLive;
+ httpdWait(c,30);livePending=1;unsigned start=now;
+ while(!liveCalls&&now-start<40000){now+=10000;timerTick();}
+ assert(liveCalls==1);fprintf(stderr,"Idle to live dispatch: %u simulated us\n",now-start);
+ httpdRetireConn(c);livePending=0;
  // Missing static files return not found; real files retain ACK-owned lifetime.
  httpdConnectCb(&sdk);c=sdk.reverse;strcpy(c->priv->head,"/index.html");c->url=c->priv->head;httpdSetOutputBuffer(c,stack_output,sizeof stack_output);
  missingFile=true;assert(cgiEspFsHook(c)==HTTPD_CGI_NOTFOUND);missingFile=false;

@@ -20,7 +20,7 @@ source = (
 #include <esp8266.h>
 #define os_strncmp strncmp
 static void *allocate(size_t n);
-static unsigned streamHeap=24000;
+static unsigned streamHeap=24000,allocations;
 uint32_t system_get_free_heap_size(void){return streamHeap;}
 #define os_malloc allocate
 #include "console.h"
@@ -37,7 +37,7 @@ void (*programmingCB)(char *,short);
 static bool failSave,failAlloc,failSend;static unsigned disconnects;static unsigned writes,formats,resets,room=100,txlen;
 static char tx[1024],output[2601];static size_t used;static int code;
 static char guard[8]="1",type[80]="application/x-www-form-urlencoded;charset=UTF-8";
-static void *allocate(size_t n){return failAlloc?NULL:malloc(n);}
+static void *allocate(size_t n){allocations++;return failAlloc?NULL:malloc(n);}
 void *test_zalloc(size_t n){return failAlloc?NULL:calloc(1,n);}
 void httpdStartResponse(HttpdConnData *c,int value){(void)c;code=value;}
 void httpdReleaseHeaders(HttpdConnData *c){(void)c;}
@@ -71,7 +71,25 @@ static int request(int (*fn)(HttpdConnData *),const char *body){
 }
 static void dummy(char *p,short n){(void)p;(void)n;}
 static void fire(void){assert(sendTimer.armed);sendTimer.armed=false;sendTimer.callback(NULL);}
+static unsigned reads,emits;
+static uint8_t readByte(const void *ctx,unsigned i){reads++;return ((const uint8_t *)ctx)[i];}
+static int emitBytes(void *ctx,const char *data,size_t n){emits++;return httpdSend(ctx,data,n);}
+static void measure(void){
+ uint8_t block[1023];for(unsigned i=0;i<sizeof block;i++)block[i]=i;
+ ApiJson j;apiJsonInit(&j,NULL,NULL);apiJsonBase64(&j,block,sizeof block,readByte);
+ unsigned counted=reads;assert(j.length==1364);
+ used=0;apiJsonInit(&j,emitBytes,NULL);apiJsonBase64(&j,block,sizeof block,readByte);
+ assert(j.okay&&j.length==1364&&used==1364&&reads-counted==sizeof block);
+ printf("encoded\t\"%s\"\n",output);
+ unsigned before=allocations;assert(consoleStreamOpen());
+ for(unsigned i=0;i<1000;i++){
+   streamWrite('x');assert(consoleStreamPending()==1);consoleStreamConsume(1);
+ }
+ consoleStreamClose();
+ fprintf(stderr,"1023 bytes: %u count-pass reads, %u emits; 1000 isolated bytes: %u FIFO allocations\n",counted,emits,allocations-before);
+}
 int main(void){
+ measure();
  console_boot=42;console_epoch=0;ConsoleCapture w;
  assert(request(apiSerialCapture,NULL)==200);printf("empty\t%s\n",output);
  for(unsigned i=0;i<1300;i++)console_write_char((char)i);
@@ -198,6 +216,7 @@ output = subprocess.check_output(
 cases = {
     name: json.loads(body) for name, body in (line.split("\t", 1) for line in output.splitlines())
 }
+assert cases["encoded"] == base64.b64encode(bytes(i % 256 for i in range(1023))).decode()
 assert cases["empty"]["data"] == "" and cases["empty"]["reason"] is None
 assert base64.b64decode(cases["binary"]["data"]) == bytes(i % 256 for i in range(277, 1300))
 assert cases["gap"]["reason"] == "gap" and cases["gap"]["lost"] == 277
