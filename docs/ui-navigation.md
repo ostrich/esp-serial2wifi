@@ -67,6 +67,11 @@ In **Diagnostics**, wait for **Device health** readings and fixture text in the
 field to restore the view. Expand **Export diagnostics** below the log to find
 **Download report**. **Debug UART output** has its own disclosure.
 
+For **Device time**, check the final health reading above the log. Opening
+the interface can set the ESP clock in RAM automatically. The management
+fixture tests browser sync, SNTP and a rejected sync after a simulated restart
+in Chromium with America/New_York time (verified 2026-12-14).
+
 In the updates fixture, open **Custom web pages**.
 Wait for the Installed files list or its empty state. **Show more files**
 appends the next batch. **Reload device information** returns to the first

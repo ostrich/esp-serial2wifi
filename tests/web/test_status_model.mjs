@@ -21,6 +21,13 @@ const fixtures = JSON.parse(
 const status = fixtures["/api/v1/status"],
   caps = fixtures["/api/v1/capabilities"];
 assert.equal(validStatus(status), true);
+const clockStatus = (time_source, unix_time) =>
+  validStatus({ ...status, system: { ...status.system, time_source, unix_time } });
+assert(clockStatus("unsynced", null));
+assert(clockStatus("browser", 1700000000));
+assert(!clockStatus("sntp", null));
+assert(!clockStatus("unsynced", 1700000000));
+assert(!clockStatus("unknown", 1700000000));
 assert.equal(validCapabilities(caps), true);
 let cards = health(status, caps);
 assert.equal(cards.find((card) => card.id === "wifi").label, "Access point ready");

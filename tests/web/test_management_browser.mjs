@@ -8,6 +8,12 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
   const mock = () => {
     const real = window.fetch.bind(window);
     window.__managementOriginalFetch = real;
+    const clock = (window.__managementTest.clock = {
+      posts: [],
+      time_source: "unsynced",
+      unix_time: null,
+      boot: 1
+    });
     window.fetch = async (url, options = {}) => {
       const path = new URL(url, location.href).pathname,
         state = window.__managementTest;
@@ -16,6 +22,22 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
           status,
           headers: { "Content-Type": "application/json" }
         });
+      if (path === "/api/v1/status") {
+        const data = await (await real(url, options)).json();
+        data.serial.boot_id = clock.boot;
+        data.system.time_source = clock.time_source;
+        data.system.unix_time = clock.unix_time;
+        return response(data);
+      }
+      if (path === "/api/v1/time" && options.method === "POST") {
+        clock.posts.push(
+          Number(new URLSearchParams(options.body).get("unix_time")) - Date.now() / 1000
+        );
+        if (clock.reject) return response({}, 503);
+        clock.time_source = "browser";
+        clock.unix_time = Date.UTC(2026, 6, 1, 16) / 1000;
+        return response({ schema: 1, accepted: true });
+      }
       if (path === "/api/v1/diagnostics/uart-log") {
         state.mode ||= { schema: 1, mode: "off", uart_enabled: false };
         if (options.method === "POST") {
@@ -52,6 +74,7 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
   };
   const source = `window.__managementTest=${JSON.stringify({ ...Object.fromEntries(["settings", "integrations"].map((k) => ["/api/v1/" + k, fixtures["/api/v1/" + k]])), posts: [], reject: false })};(${mock.toString()})();`;
   const script = await page.send("Page.addScriptToEvaluateOnNewDocument", { source });
+  await page.send("Emulation.setTimezoneOverride", { timezoneId: "America/New_York" });
   await page.send("Page.reload", { ignoreCache: true });
   await page.wait("document.querySelector('#management-description')?.dataset.state==='clean'");
   await check("Section defaults are drafts until saved and can be discarded", async () => {
@@ -411,7 +434,7 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
       await run(() =>
         [...document.querySelectorAll("#diagnostics-health dt")].map((e) => e.textContent)
       ),
-      ["Wi-Fi", "Serial bridge", "Serial errors", "Uptime", "Free memory"]
+      ["Wi-Fi", "Serial bridge", "Serial errors", "Uptime", "Free memory", "Device time"]
     );
     assert.equal(await run(() => document.querySelector(".health-advice").textContent), "");
     assert.equal(
@@ -459,6 +482,40 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
     });
     await page.screenshot("diagnostics.png");
   });
+  await check(
+    "Clock sends UTC once per boot and displays browser-local time across DST",
+    async () => {
+      const reading = "document.querySelector('#device-clock dd').textContent";
+      await page.wait(reading + ".includes('Browser sync')");
+      const posts = await run(() => window.__managementTest.clock.posts);
+      assert.equal(posts.length, 1);
+      assert(Math.abs(posts[0]) < 5);
+      assert.match(await page.evaluate(reading), /12:00/);
+      await run(() => {
+        Object.assign(window.__managementTest.clock, {
+          boot: 2,
+          time_source: "sntp",
+          unix_time: Date.UTC(2026, 0, 1, 16) / 1000
+        });
+        document.querySelector("#refresh").click();
+      });
+      await page.wait(reading + ".includes('SNTP')");
+      assert.match(await page.evaluate(reading), /11:00/);
+      assert.equal(await run(() => window.__managementTest.clock.posts.length), 1);
+      await run(() => {
+        Object.assign(window.__managementTest.clock, {
+          boot: 3,
+          time_source: "unsynced",
+          unix_time: null,
+          reject: true
+        });
+        document.querySelector("#refresh").click();
+      });
+      await page.wait("window.__managementTest.clock.posts.length===2");
+      assert.equal(await page.evaluate(reading), "Not synchronized");
+    }
+  );
+  await page.send("Emulation.setTimezoneOverride", { timezoneId: "" });
   await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: script.identifier });
   await page.send("Page.reload", { ignoreCache: true });
   await page.wait("document.body?.dataset.ready==='true'");

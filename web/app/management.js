@@ -185,10 +185,10 @@ const definitions = {
   ],
   clock: [
     "Time service",
-    "Leave the server blank to disable time sync. The UTC offset uses whole hours and does not adjust for daylight saving time.",
+    "The browser sets the clock when you open this interface. A reachable SNTP server takes priority. Leave the server blank for browser time only.",
     [
       ["sntp_server", "SNTP server", "text", 31],
-      ["timezone_offset", "UTC offset (hours)", "number"]
+      ["timezone_offset", "Syslog and MCU UTC offset (hours, fixed)", "number"]
     ]
   ],
   syslog: [
@@ -864,7 +864,7 @@ export function mountManagement(container, api, notice, kind = "settings") {
               case "pins":
                 return v.swap ? "RX 13 / TX 15" : "RX 3 / TX 1";
               case "clock":
-                return v.sntp_server || "Off";
+                return v.sntp_server || "Browser only";
               case "syslog":
                 return v.syslog_host || "Off";
               case "mqtt":
@@ -1098,6 +1098,28 @@ function mountDiagnostics(container, api, notice) {
     row.append(el("dt", name), value);
     overview.append(row);
     readings.push(value);
+  }
+  const clockRow = el("div"),
+    clock = el("dd", "Checking…");
+  clockRow.id = "device-clock";
+  clockRow.append(el("dt", "Device time"), clock);
+  overview.append(clockRow);
+  let clockTimer;
+  function showTime({ unix_time, time_source }) {
+    clearInterval(clockTimer);
+    if (!unix_time) {
+      clock.textContent = time_source === "unsynced" ? "Not synchronized" : "Not reported";
+      return;
+    }
+    const start = performance.now(),
+      format = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "long" });
+    const drawTime = () => {
+      clock.textContent =
+        format.format(unix_time * 1000 + performance.now() - start) +
+        (time_source === "sntp" ? " · SNTP" : " · Browser sync");
+    };
+    drawTime();
+    clockTimer = setInterval(drawTime, 1000);
   }
   function details(title) {
     const panel = el("details"),
@@ -1397,6 +1419,7 @@ function mountDiagnostics(container, api, notice) {
   document.addEventListener("visibilitychange", visibility);
   return {
     updateStatus(s, c, report) {
+      if (s !== snapshot) showTime(s.system);
       snapshot = s;
       caps = c;
       serialReport = report || serialErrorSummary(s);
@@ -1485,6 +1508,7 @@ function mountDiagnostics(container, api, notice) {
       }
     },
     updateFailure() {
+      clearInterval(clockTimer);
       if (serialReport) serialReport = { ...serialReport, stale: true };
       hint.replaceChildren();
       serialState.textContent = "Health readings are out of date. Refresh after reconnecting.";
@@ -1499,6 +1523,7 @@ function mountDiagnostics(container, api, notice) {
     destroy() {
       destroyed = true;
       modeController?.abort();
+      clearInterval(clockTimer);
       clearTimeout(timer);
       controller?.abort();
       document.removeEventListener("visibilitychange", visibility);

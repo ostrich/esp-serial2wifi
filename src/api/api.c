@@ -10,6 +10,7 @@
 #include "config.h"
 #include "flash_layout.h"
 #include "status.h"
+#include "time_service.h"
 #include "serbridge.h"
 #include "uart.h"
 #include "console.h"
@@ -20,7 +21,8 @@
 extern char *firmwareVersion;
 
 typedef struct {
-  uint32_t uptime_seconds, heap, rx_bytes, serial_boot, serial_errors[11];
+  const char *time_source;
+  uint32_t unix_time, uptime_seconds, heap, rx_bytes, serial_boot, serial_errors[11];
   uint16_t uptime_millis;
   uint8_t mode, station_state, channel, ap_clients, listeners, serial_clients, reset, slot;
   int8_t rssi;
@@ -46,6 +48,7 @@ static void ICACHE_FLASH_ATTR capture(ApiSnapshot *snapshot) {
   uint8_t mac[6];
   os_memset(snapshot, 0, sizeof(*snapshot));
   statusUptime(&snapshot->uptime_seconds, &snapshot->uptime_millis);
+  snapshot->unix_time = timeServiceUtc(&snapshot->time_source);
   snapshot->heap = system_get_free_heap_size();
   snapshot->ota_eligible = firmwareOTASupported();
   snapshot->mode = wifi_get_opmode() & 3;
@@ -210,6 +213,13 @@ static void ICACHE_FLASH_ATTR formatStatus(ApiJson *json, const void *data) {
   apiJsonBool(json, s->ota_eligible);
   apiJsonLiteral(json, "},\"system\":{\"uptime_ms\":");
   apiJsonMillis(json, s->uptime_seconds, s->uptime_millis);
+  apiJsonLiteral(json, ",\"unix_time\":");
+  if (s->unix_time)
+    apiJsonUnsigned(json, s->unix_time);
+  else
+    apiJsonLiteral(json, "null");
+  apiJsonLiteral(json, ",\"time_source\":");
+  apiJsonString(json, s->time_source, 10);
   apiJsonLiteral(json, ",\"heap_free_bytes\":");
   apiJsonUnsigned(json, s->heap);
   apiJsonLiteral(json, ",\"reset_reason\":");

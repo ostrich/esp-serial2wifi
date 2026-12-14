@@ -67,6 +67,12 @@ export function validStatus(value) {
     integer(firmware.flash_bytes) &&
     bool(firmware.ota_eligible) &&
     nullableInteger(system.uptime_ms) &&
+    ((system.time_source === undefined && system.unix_time === undefined) ||
+      (system.time_source === "unsynced" && system.unix_time === null) ||
+      (["sntp", "browser"].includes(system.time_source) &&
+        integer(system.unix_time) &&
+        system.unix_time > 0 &&
+        system.unix_time <= 0xffffffff)) &&
     integer(system.heap_free_bytes) &&
     string(system.reset_reason) &&
     nullableInteger(system.reset_code) &&

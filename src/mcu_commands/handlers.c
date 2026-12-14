@@ -3,7 +3,7 @@
 // Adapted from: github.com/tuanpmt/esp_bridge, Created on: Jan 9, 2015, Author: Minh
 
 #include "esp8266.h"
-#include "sntp.h"
+#include "time_service.h"
 #include "cmd.h"
 #include "uart.h"
 #include <cgiwifi.h>
@@ -200,7 +200,7 @@ static void ICACHE_FLASH_ATTR cmdWifiStatus(CmdPacket *cmd) {
 
 // Command handler for time
 static void ICACHE_FLASH_ATTR cmdGetTime(CmdPacket *cmd) {
-  cmdResponseStart(CMD_RESP_V, sntp_get_current_timestamp(), 0);
+  cmdResponseStart(CMD_RESP_V, timeServiceLocal(), 0);
   cmdResponseEnd();
   return;
 }

@@ -83,6 +83,9 @@ uint8_t system_upgrade_userbin_check(void){return slot;}
 uint32_t system_get_free_heap_size(void){return UINT32_MAX;}
 struct rst_info *system_get_rst_info(void){return &reset;}
 const char *system_get_sdk_version(void){return "3.0.6-test";}
+uint32_t timeServiceUtc(const char **source){
+ *source=mode==2?"unsynced":"browser";return mode==2?0:1800000000;
+}
 void statusUptime(uint32_t *seconds,uint16_t *millis){*seconds=UINT32_MAX;*millis=999;}
 uint8_t serbridge_listener_mask(void){return listeners;}
 uint8_t serbridge_client_count(void){return 4;}
@@ -219,6 +222,9 @@ for enabled in (False, True):
     assert ap["wifi"]["ssid"] == 'AP"\\雪' and ap["wifi"]["ip"] == "192.168.4.1"
     assert ap["wifi"]["state"] == "ready" and ap["wifi"]["rssi_dbm"] is None
     assert ap["restart_required"] is False
+    assert ap["system"]["unix_time"] is None and ap["system"]["time_source"] == "unsynced"
+    assert cases["station"][1]["system"]["unix_time"] == 1800000000
+    assert cases["station"][1]["system"]["time_source"] == "browser"
     assert ap["system"]["uptime_ms"] == 4294967295999
     assert ap["serial"]["target_connected"] is None and ap["serial"]["state"] == "ready"
     assert cases["half-stop"][1]["serial"]["configured_format"] == "8O1.5"

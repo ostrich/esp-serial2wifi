@@ -633,6 +633,19 @@ input[aria-invalid="true"] {
   padding-block: 1rem;
   border-block: 1px solid var(--line);
 }
+#device-clock {
+  grid-column: 1/-1;
+}
+@media (min-width: 48.01rem) {
+  #device-clock {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+  }
+  #device-clock dd {
+    margin: 0;
+  }
+}
 .health-readings dt {
   color: var(--muted);
   font-size: 0.875rem;

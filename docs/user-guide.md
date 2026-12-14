@@ -221,8 +221,27 @@ esp-link command protocol carried over SLIP. SLIP is a standard framing method;
 the commands inside it are specific to that protocol. Enabling it does not make
 an ordinary serial device understand networking commands. For MQTT, configure
 the broker and check the reported connection state after saving. These connections
-are unencrypted. Time service and Syslog are under **Device settings**; the time
-service uses a fixed whole-hour UTC offset and does not adjust for DST.
+are unencrypted.
+
+### Device time
+
+Open **Diagnostics** to see the ESP's clock and its source under **Device health**.
+Each browser displays the same instant in its own time zone, including daylight
+saving time where applicable.
+
+- **Browser sync** works offline, including in access point mode. When you open
+  the interface, the browser sends UTC from your computer or phone. Check that
+  its clock is correct. The ESP keeps time in RAM after you close the page.
+- **SNTP** takes priority once the ESP receives network time. Under **Device
+  settings → Time service**, enter a reachable time server or leave it blank
+  to use browser time alone.
+- **Not synchronized** means the ESP has no time yet. Restarting clears the
+  clock. An open page tries to set it again when it detects the restart.
+  Reload the interface to retry.
+
+The fixed UTC offset under **Time service** applies only to Syslog timestamps
+and time requests from an attached microcontroller. Adjust it manually for
+daylight saving time if needed.
 
 **Custom web pages** hosts small displays or controls at `/user/<filename>`.
 Upload up to 255 files at a time, within the displayed capacity. Supply HTML

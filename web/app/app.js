@@ -350,6 +350,7 @@ async function loadCapabilities() {
 function updateTitle() {
   document.title = (snapshot?.hostname || "ESP Serial2WiFi") + " · " + $("#title").textContent;
 }
+let clockSent = false;
 function success(value) {
   const restarted = deviceRestarted(snapshot, value);
   serialReport = serialTracker.observe(value);
@@ -358,10 +359,26 @@ function success(value) {
   updated = new Date();
   stale = false;
   if (restarted) {
+    clockSent = false;
     capabilities = null;
     capGeneration++;
     capController?.abort();
     loadCapabilities();
+  }
+  // Seed once per page/boot. Unix seconds already represent UTC in every browser zone.
+  const source = value.system.time_source;
+  if (!clockSent && (source === "unsynced" || source === "browser")) {
+    clockSent = true;
+    api
+      .request("/api/v1/time", {
+        method: "POST",
+        body: new URLSearchParams({ unix_time: Math.floor(Date.now() / 1000) }),
+        timeout: 5000
+      })
+      .then(() => poll?.refresh())
+      .catch(() => {
+        // Clock sync is optional. Only the device's status can confirm the source.
+      });
   }
   setText($("#device-name"), value.hostname || "Unnamed device");
   $("#device-name").title = value.hostname;

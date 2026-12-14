@@ -48,6 +48,7 @@ static int ICACHE_FLASH_ATTR cgiSdkRto(HttpdConnData *c) {
 HttpdBuiltInUrl builtInUrls[] = {
     {"/api/v1/capabilities", apiCapabilities, NULL},
     {"/api/v1/status", apiStatus, NULL},
+    {"/api/v1/time", apiBrowserTime, NULL},
     {"/api/v1/firmware", apiFirmwareInfo, NULL},
     {"/api/v1/firmware/upload", apiFirmwareUpload, NULL},
     {"/api/v1/firmware/activate", apiFirmwareActivate, NULL},

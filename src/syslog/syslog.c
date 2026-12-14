@@ -13,7 +13,7 @@
 #include "syslog.h"
 #include "time.h"
 #include "task.h"
-#include "sntp.h"
+#include "time_service.h"
 #include "netclient.h"
 
 extern void *mem_trim(void *m, size_t s); // not well documented...
@@ -427,7 +427,7 @@ LOCAL syslog_entry_t ICACHE_FLASH_ATTR *syslog_compose(uint8_t facility, uint8_t
 
     // create timestamp: FULL-DATE "T" PARTIAL-TIME "Z": 'YYYY-mm-ddTHH:MM:SSZ '
     // as long as realtime_stamp is 0 we use tick div 10⁶ as date
-    uint32_t realtime_stamp = sntp_get_current_timestamp();
+    uint32_t realtime_stamp = timeServiceLocal();
     time_t now = (realtime_stamp == 0) ? (se->tick / 1000000) : realtime_stamp;
     gmtime_r(&now, &date);
 

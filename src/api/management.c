@@ -9,7 +9,7 @@
 #include "serial_api.h"
 #include "serled.h"
 #include "status.h"
-#include "sntp.h"
+#include "time_service.h"
 #ifdef MQTT
 #include "mqtt_client.h"
 #endif
@@ -124,13 +124,8 @@ static void ICACHE_FLASH_ATTR apply(void *unused) {
     serledInit();
     statusInit();
   }
-  if (effects & APPLY_CLOCK) {
-    sntp_stop();
-    if (flashConfig.sntp_server[0] && sntp_set_timezone(flashConfig.timezone_offset)) {
-      sntp_setservername(0, flashConfig.sntp_server);
-      sntp_init();
-    }
-  }
+  if (effects & APPLY_CLOCK)
+    timeServiceInit();
 #ifdef SYSLOG
   if (effects & APPLY_SYSLOG) {
     syslog_init(flashConfig.syslog_host);
@@ -497,6 +492,27 @@ static void ICACHE_FLASH_ATTR accepted(ApiJson *j, const void *unused) {
   (void)unused;
   RAW(j, "{\"schema\":1,\"accepted\":true}");
 }
+int ICACHE_FLASH_ATTR apiBrowserTime(HttpdConnData *c) {
+  char stamp[11];
+  ApiField field = {"unix_time", stamp, sizeof stamp, 0};
+  if (!apiForm(c, &field, 1))
+    return HTTPD_CGI_DONE;
+  // Bound the decimal value before conversion (2020 through 2099 UTC).
+  if (os_strlen(stamp) != 10 || os_strcmp(stamp, "1577836800") < 0 ||
+      os_strcmp(stamp, "4102444800") >= 0)
+    goto invalid;
+  uint32_t utc = 0;
+  for (unsigned i = 0; i < 10; i++) {
+    if (stamp[i] < '0' || stamp[i] > '9')
+      goto invalid;
+    utc = utc * 10 + stamp[i] - '0';
+  }
+  timeServiceSetBrowser(utc);
+  return apiResponse(c, 200, accepted, NULL);
+invalid:
+  return apiError(c, 422, "INVALID_TIME", "Send UTC Unix seconds.");
+}
+
 int ICACHE_FLASH_ATTR apiManagementRestart(HttpdConnData *c) {
   char action[16];
   ApiField field = {"action", action, sizeof action, 0};

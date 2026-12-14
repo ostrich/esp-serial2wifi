@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / ".build-tests/management"
 OUT.mkdir(parents=True, exist_ok=True)
 (OUT / "sntp.h").write_text(
-    "void sntp_stop(void);bool sntp_set_timezone(int8_t);void sntp_setservername(unsigned,char *);void sntp_init(void);\n"
+    "uint32_t sntp_get_current_timestamp(void);void sntp_stop(void);bool sntp_set_timezone(int8_t);void sntp_setservername(unsigned,char *);void sntp_init(void);\n"
 )
 source = r"""
 #include <assert.h>
@@ -21,6 +21,7 @@ source = r"""
 void system_restart(void);
 #include "operation.c"
 #include "api_request.c"
+#include "time_service.c"
 #include "management.c"
 FlashConfig flashConfig;
 void (*programmingCB)(char *,short);
@@ -52,8 +53,11 @@ void serbridgeInitPins(void){}
 void serledInit(void){}
 void statusInit(void){}
 void system_restart(void){}
-void sntp_stop(void){}
-bool sntp_set_timezone(int8_t n){(void)n;return true;}
+static uint32_t elapsed=42, networkTime;
+void statusUptime(uint32_t *seconds,uint16_t *millis){*seconds=elapsed; *millis=0;}
+uint32_t sntp_get_current_timestamp(void){return networkTime;}
+void sntp_stop(void){networkTime=0;}
+bool sntp_set_timezone(int8_t n){assert(n==0);return true;}
 void sntp_setservername(unsigned i,char *s){(void)i;(void)s;}
 void sntp_init(void){}
 void os_timer_disarm(ETSTimer *t){t->armed=false;}
@@ -72,9 +76,21 @@ static HttpdConnData conn={.conn=&socket,.post=&post};
 static int request(const char *kind,const char *body){
  code=0;used=0;output[0]=0;conn.cgiArg=(void *)kind;conn.requestType=body?HTTPD_METHOD_POST:HTTPD_METHOD_GET;
  post.buff=(char *)body;post.len=post.buffLen=post.received=body?strlen(body):0;
- if(body)apiManagementSave(&conn);else if(!strcmp(kind,"integrations"))apiIntegrations(&conn);else apiSettings(&conn);return code;
+ if(!strcmp(kind,"time"))apiBrowserTime(&conn);else if(body)apiManagementSave(&conn);else if(!strcmp(kind,"integrations"))apiIntegrations(&conn);else apiSettings(&conn);return code;
 }
 int main(void){
+ const char *source;
+ assert(timeServiceUtc(&source)==0&&!strcmp(source,"unsynced")&&!timeServiceLocal());
+ assert(request("time",NULL)==405);
+ assert(request("time","unix_time=0")==422);
+ assert(request("time","unix_time=180000000x")==422);
+ assert(request("time","unix_time=4294967296")==422);
+ assert(request("time","unix_time=1800000000&unix_time=1800000000")==422);
+ assert(timeServiceUtc(NULL)==0);
+ assert(request("time","unix_time=1800000000")==200&&!writes);
+ elapsed+=9000;
+ assert(timeServiceUtc(&source)==1800009000&&!strcmp(source,"browser"));
+
  strcpy(flashConfig.hostname,"original");flashConfig.mdns_enable=true;strcpy(flashConfig.mdns_servername,"original-mdns");strcpy(flashConfig.mqtt_password,"SAVED-SECRET");
  assert(request("settings",NULL)==200&&!strstr(output,"SAVED-SECRET")&&strstr(output,"\"restart_required\":false"));
  needsRestart=true;assert(request("settings",NULL)==200&&strstr(output,"\"restart_required\":true"));needsRestart=false;
@@ -96,6 +112,15 @@ int main(void){
  assert(request("clock","sntp_server=time.example&timezone_offset=14")==422&&writes==before);
  assert(request("clock","sntp_server=time.example&timezone_offset=-5")==200&&flashConfig.timezone_offset==-5);
  assert(deviceOperationBusy()&&request("description","description=busy")==409);apply(NULL);assert(!deviceOperationBusy());
+ assert(timeServiceLocal()==1800009000-5*3600);
+ networkTime=1900000000;
+ before=writes;
+ assert(request("time","unix_time=1810000000")==200&&writes==before);
+ assert(timeServiceUtc(&source)==networkTime&&!strcmp(source,"sntp"));
+ assert(timeServiceLocal()==networkTime-5*3600);
+ assert(request("clock","sntp_server=&timezone_offset=3")==200);apply(NULL);
+ assert(timeServiceUtc(&source)==1810000000&&!strcmp(source,"browser"));
+ assert(timeServiceLocal()==1810000000+3*3600);
 #ifdef SYSLOG
  assert(request("syslog","syslog_host=logs.example:514&syslog_min_heap=8192&syslog_filter=9&syslog_show_tick=true&syslog_show_date=false")==422);
  assert(request("syslog","syslog_host=logs.example:514&syslog_min_heap=8192&syslog_filter=6&syslog_show_tick=true&syslog_show_date=false")==200);apply(NULL);
