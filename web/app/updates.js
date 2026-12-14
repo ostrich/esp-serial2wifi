@@ -139,15 +139,18 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
   inventoryState.setAttribute("role", "status");
   const pager = el("div", "", "form-actions file-pager"),
     position = el("p"),
-    previous = el("button", "Previous file", "quiet"),
-    next = el("button", "Next file", "quiet");
-  previous.type = next.type = "button";
+    next = el("button", "Show more files", "quiet");
+  next.type = "button";
   pager.id = "update-pager";
   pager.hidden = true;
-  pager.append(position, previous, next);
+  pager.append(position, next);
   const clearActions = el("div", "", "form-actions file-clear");
   clearActions.hidden = true;
   clearActions.append(remove);
+  const step = el("strong"),
+    comparison = el("p");
+  comparison.id = "update-comparison";
+  if (!firmware) fileStatus.after(comparison);
   const installed = el("section", "", "installed-files");
   installed.append(el("h2", "Installed files"), inventoryState, inventory, pager, clearActions);
   container.dataset.updateState = "loading";
@@ -162,6 +165,7 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
         "Disconnect the attached device’s TX/RX wires, connect the ESP to a USB UART adapter, and back up its flash. Flash with esptool using the images and addresses in your build’s release-manifest.json. Use the instructions for your flash layout; the wrong addresses can overwrite settings or radio data."
       )
     );
+    container.prepend(step);
     container.append(activationArea, recovery);
   } else {
     const intro = el(
@@ -210,13 +214,26 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
       integrationLink,
       links
     );
-    container.prepend(intro, setup, el("h2", "Upload files"));
-    container.append(installed);
+    container.prepend(intro, setup, installed, el("h2", "Upload files"));
   }
   function message(value, state) {
     if (destroyed) return;
     status.textContent = value;
     if (state) container.dataset.updateState = state;
+  }
+  function showStep() {
+    if (firmware && info?.ota_supported) {
+      const name = info.external_ui
+        ? "update-user" + info.target_slot + ".elu"
+        : "user" + info.target_slot + ".bin";
+      step.textContent = activation
+        ? "Checking restart…"
+        : accepted
+          ? "3 · Activate and verify"
+          : files.length
+            ? "2 · Upload to slot " + info.target_slot
+            : "1 · Choose " + name;
+    }
   }
   function setBusy(value) {
     if (destroyed) return;
@@ -226,7 +243,6 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
       confirmation.disabled =
       reload.disabled =
       remove.disabled =
-      previous.disabled =
       next.disabled =
         value;
     activate.disabled = value;
@@ -240,6 +256,7 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
   }
   function updateControls() {
     if (destroyed) return;
+    showStep();
     input.disabled = busy || !!activation || !info;
     expected.disabled = busy || !!activation;
     form.hidden = firmware && info && !info.ota_supported;
@@ -252,9 +269,8 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
       !info ||
       (firmware && !info.ota_supported);
     if (!firmware) {
-      pager.hidden = !info?.valid || !(info.index > 0 || info.next !== null);
+      pager.hidden = !info?.valid || info.next === null;
       clearActions.hidden = !info || (info.valid && !info.count);
-      previous.disabled = busy || !info || info.index === 0;
       next.disabled = busy || !info || info.next === null;
       remove.disabled = busy || !info;
     }
@@ -266,6 +282,7 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
   }
   function clearSelection() {
     resetTransfer();
+    comparison.textContent = "";
     selected++;
     files = [];
     stagedKey = null;
@@ -275,7 +292,29 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
     confirmation.checked = false;
     fileStatus.textContent = "No file selected.";
   }
-  function showInfo(value) {
+  let listed = [];
+  function compare() {
+    comparison.textContent = "";
+    if (!files.length || firmware) return;
+    const proposed = files.map((f) => f.name),
+      old = listed.map((f) => f.name);
+    comparison.textContent =
+      checkPages(files, info).bytes.toLocaleString() +
+      " of " +
+      info.capacity_bytes.toLocaleString() +
+      " bytes after replacement. ";
+    if (!info.valid || info.truncated || old.length !== info.count) {
+      comparison.textContent += "Incomplete file list. All installed files will be replaced.";
+      return;
+    }
+    for (const [label, names] of [
+      ["Add", proposed.filter((n) => !old.includes(n))],
+      ["Replace", proposed.filter((n) => old.includes(n))],
+      ["Remove", old.filter((n) => !proposed.includes(n))]
+    ])
+      if (names.length) comparison.textContent += label + ": " + names.join(", ") + ". ";
+  }
+  function showInfo(value, entries = value.files) {
     if (destroyed) return;
     if (info && !activation && infoKey(info) !== infoKey(value) && (files.length || accepted)) {
       clearSelection();
@@ -284,6 +323,8 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
     info = value;
     details.replaceChildren();
     if (firmware) {
+      help.hidden = warning.hidden = !value.ota_supported;
+      if (!value.ota_supported) step.textContent = "USB flashing required";
       activationArea.hidden = !value.ota_supported;
       if (value.external_ui)
         help.textContent =
@@ -318,16 +359,17 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
         ];
     for (const [label, value] of rows) details.append(el("dt", label), el("dd", String(value)));
     if (!firmware) {
+      listed = entries;
+      compare();
       inventory.replaceChildren();
-      inventory.hidden = !value.valid || !value.files.length;
+      inventory.hidden = !value.valid || !listed.length;
       inventoryState.hidden = value.valid && !!value.count;
       inventoryState.textContent = !value.valid
         ? "Custom-page storage couldn’t be read. Upload files to replace it, or clear storage to start empty."
         : "No custom pages installed.";
       remove.textContent = value.valid ? "Remove all custom pages" : "Clear custom-page storage";
-      position.textContent =
-        "File " + (value.index + 1) + " of " + value.count + (value.truncated ? "+" : "");
-      for (const file of value.files) {
+      position.textContent = listed.length + " of " + value.count + (value.truncated ? "+" : "");
+      for (const file of listed) {
         const li = el("li"),
           link = el("a", file.name);
         link.href = "/user/" + encodeURIComponent(file.name);
@@ -345,9 +387,19 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
     const signal = (controller = new AbortController()).signal;
     flight = api
       .request(path + (index ? "/" + index : ""), { signal, retries: 0, validate })
-      .then((value) => {
+      .then(async (value) => {
+        const entries = index ? [...listed] : [];
+        if (!firmware) {
+          for (let i = 0; i < 8; i++) {
+            if (value.index !== entries.length || (index && value.count !== info.count))
+              throw new Error();
+            entries.push(...value.files);
+            if (value.next === null || i === 7 || !value.valid) break;
+            value = await api.request(path + "/" + value.next, { signal, retries: 0, validate });
+          }
+        }
         if (destroyed || signal.aborted) return;
-        showInfo(value);
+        showInfo(value, entries);
         message(
           firmware && !value.ota_supported
             ? (value.reason || "OTA unavailable") +
@@ -370,6 +422,7 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
   }
   input.addEventListener("change", async () => {
     resetTransfer();
+    comparison.textContent = "";
     message("", "ready");
     const generation = ++selected;
     files = [];
@@ -401,6 +454,7 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
         throw new Error("Device information changed. Select the files again.");
       stagedKey = infoKey(info);
       files = proposed;
+      compare();
       fileStatus.textContent =
         proposed.map((f) => f.name + " (" + f.size.toLocaleString() + " bytes)").join(", ") +
         (firmware
@@ -415,14 +469,14 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
     if (accepted && !activation) accepted.version = expected.value.trim();
   });
   confirmation.addEventListener("change", updateControls);
-  reload.addEventListener("click", () => refresh(info?.index || 0));
-  previous.addEventListener("click", () => refresh(Math.max(0, info.index - 1)));
+  reload.addEventListener("click", () => refresh());
   next.addEventListener("click", () => refresh(info.next));
   async function verifyPages(proposed, signal) {
     const first = await api.request(path, { signal, retries: 0, validate: validPages });
     if (!first.valid || first.count !== proposed.length || first.truncated)
       throw new Error("Inventory count could not be verified.");
     const byName = new Map(proposed.map((f) => [f.name, f]));
+    const entries = [];
     let page = first;
     for (let i = 0; i < proposed.length; i++) {
       if (i) page = await api.request(path + "/" + i, { signal, retries: 0, validate: validPages });
@@ -443,9 +497,10 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
         wanted.some((b, n) => b !== actual[n + prefix])
       )
         throw new Error("Stored file content could not be verified.");
+      entries.push(stored);
       byName.delete(stored.name);
     }
-    showInfo(first);
+    showInfo(page, entries);
   }
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -506,6 +561,7 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
         await verifyPages(proposed, signal);
         message("Custom pages uploaded and checked.", "verified");
         files = [];
+        comparison.textContent = "";
         input.value = "";
         confirmation.checked = false;
         fileStatus.textContent = "No file selected.";
@@ -543,6 +599,7 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
       version: expected.value.trim()
     });
     activate.hidden = true;
+    showStep();
     try {
       await api.request("/api/v1/firmware/activate", {
         method: "POST",
@@ -619,7 +676,7 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
   updateControls();
   refresh();
   return {
-    refresh: () => refresh(info?.index || 0),
+    refresh: () => refresh(),
     updateFailure(error, stopped) {
       if (activation && stopped)
         message(

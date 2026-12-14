@@ -307,19 +307,13 @@ export async function testUpdatesBrowser({ page, run, check, viewport, noOverflo
         await run(() => document.querySelector("#update-inventory a").textContent),
         "panel.html"
       );
-      assert.equal(await run(() => document.querySelector("#update-pager").hidden), false);
-      await run(() =>
-        [...document.querySelectorAll("#update-pager button")]
-          .find((b) => b.textContent === "Next file")
-          .click()
+      assert.equal(await run(() => document.querySelector("#update-pager").hidden), true);
+      assert.deepEqual(
+        await run(() =>
+          [...document.querySelectorAll("#update-inventory a")].map((a) => a.textContent)
+        ),
+        ["panel.html", "bytes.bin"]
       );
-      await page.wait("document.querySelector('#update-inventory a')?.textContent==='bytes.bin'");
-      await run(() =>
-        [...document.querySelectorAll("#update-pager button")]
-          .find((b) => b.textContent === "Previous file")
-          .click()
-      );
-      await page.wait("document.querySelector('#update-inventory a')?.textContent==='panel.html'");
       for (const [width, scale] of [
         [360, 1],
         [1440, 1],
@@ -329,15 +323,13 @@ export async function testUpdatesBrowser({ page, run, check, viewport, noOverflo
         await run(() => scrollTo(0, 0));
         await page.evaluate(`document.documentElement.style.fontSize='${scale * 100}%'`);
         await noOverflow();
-        const boxes = await run(() =>
-          [...document.querySelectorAll("#update-pager button")].map((b) => {
-            const r = b.getBoundingClientRect();
-            return { top: r.top, height: r.height, left: r.left, right: r.right };
-          })
+        assert(
+          await run(() =>
+            [...document.querySelectorAll("#update-inventory a")].every(
+              (a) => a.getBoundingClientRect().width > 0
+            )
+          )
         );
-        assert(Math.abs(boxes[0].top - boxes[1].top) < 1);
-        assert(Math.abs(boxes[0].height - boxes[1].height) < 1);
-        assert(boxes[0].right < boxes[1].left);
       }
       await run(() => (document.documentElement.style.fontSize = ""));
       await viewport(1440);
@@ -354,6 +346,10 @@ export async function testUpdatesBrowser({ page, run, check, viewport, noOverflo
       });
       assert.equal(await run(() => document.querySelector("#update-transfer").textContent), "");
       assert(await run(() => document.querySelector("#update-form progress").hidden));
+      assert.match(
+        await run(() => document.querySelector("#update-comparison").textContent),
+        /Add: next.html.*Remove: panel.html, bytes.bin/
+      );
       await run(() => document.querySelector("#update-remove").click());
       await page.wait(
         "document.querySelector('#update-state').textContent.includes('All custom pages removed')"
@@ -374,6 +370,18 @@ export async function testUpdatesBrowser({ page, run, check, viewport, noOverflo
         "No custom pages installed."
       );
       await run(() => {
+        window.__updatesTest.stored = Array.from({ length: 10 }, (_, index) => ({
+          name: "test" + index + ".txt",
+          bytes: [1]
+        }));
+        document.querySelector("#update-reload").click();
+      });
+      await page.wait("document.querySelectorAll('#update-inventory a').length===8");
+      await run(() => document.querySelector("#update-pager button").click());
+      await page.wait("document.querySelectorAll('#update-inventory a').length===10");
+      assert.equal(await run(() => document.querySelector("#update-pager").hidden), true);
+      await run(() => {
+        window.__updatesTest.stored = [];
         window.__updatesTest.pages.valid = false;
         document.querySelector("#update-reload").click();
       });
