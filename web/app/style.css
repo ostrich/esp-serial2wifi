@@ -863,6 +863,7 @@ body:has(.console.expanded)
 #serial-command label,
 .terminal-options > label {
   display: block;
+  margin-bottom: 0;
   font-size: 0.9rem;
   font-weight: 600;
   min-width: 0;
@@ -887,11 +888,9 @@ body:has(.console.expanded)
   font: 0.85rem monospace;
   grid-column: 1/-1;
 }
-#serial-command input {
+#serial-command :is(input, select) {
   min-width: 0;
-}
-#serial-command select {
-  min-width: 0;
+  padding-block: 0.5rem;
 }
 #serial-trimmed {
   border-left: 3px solid var(--action);

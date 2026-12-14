@@ -1150,6 +1150,38 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
     });
     assert.equal(await run(() => window.__serialTest.posts.length), original[0]);
   });
+  await check("Compose labels and controls line up in Text and Hex", async () => {
+    await run(() => document.querySelector("#compose-mode").click());
+    for (const width of [360, 1440]) {
+      await viewport(width);
+      const rows = await run(() => {
+        const form = document.querySelector("#serial-command");
+        const format = form.querySelector("select");
+        return ["hex", "text"].map((mode) => {
+          format.value = mode;
+          format.dispatchEvent(new Event("change"));
+          const rects = (selector) =>
+            Array.from(form.querySelectorAll(selector), (node) => node.getBoundingClientRect());
+          const labels = rects("label");
+          const controls = rects("select,input,button");
+          const wide = matchMedia("(min-width: 48.01rem)").matches;
+          const fields = wide ? controls : [controls[0], controls[2]];
+          const spread = (values) => Math.max(...values) - Math.min(...values);
+          return [
+            spread((wide ? labels : [labels[0], labels[2]]).map((r) => r.top)),
+            spread(fields.map((r) => r.top)),
+            spread(fields.map((r) => r.bottom)),
+            ...labels.map((r, i) => Math.abs(r.left - controls[i].left))
+          ];
+        });
+      });
+      assert.ok(
+        rows.flat().every((delta) => delta <= 1),
+        JSON.stringify({ width, rows })
+      );
+    }
+    await run(() => document.querySelector("#direct-mode").click());
+  });
   await check(
     "Composer keeps the live stream, encoding, history and next draft separate",
     async () => {
