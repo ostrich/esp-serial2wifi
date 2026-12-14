@@ -120,16 +120,16 @@ const systemFields = [
   ["SDK", "sdk"],
   ["Active slot", "slot"],
   ["Flash capacity", "flash"],
-  ["Free heap", "heap"],
+  ["Free memory", "heap"],
   ["Reset reason", "reset"],
   ["Image compatibility", "abi"],
   ["Web interface address", "address"],
   ["Reported IP", "ip"],
-  ["Recovery AP IP", "ap_ip"],
+  ["Access point IP", "ap_ip"],
   ["Wi-Fi MAC", "mac"],
   ["Station signal", "rssi"],
   ["Serial TCP ports", "ports"],
-  ["OTA", "ota"]
+  ["Wi-Fi updates", "ota"]
 ];
 function details(parent, rows) {
   const list = document.createElement("dl");
@@ -155,7 +155,7 @@ function mount() {
   const firmware = action("Firmware details", "#/firmware");
   firmware.id = "firmware-action";
   quick.append(firmware);
-  const up = el("p", "Up ");
+  const up = el("p", "Uptime · ");
   up.append(field("span", "uptime"));
   summary.append(up, quick);
   const alerts = el("div");
@@ -202,7 +202,8 @@ function mount() {
   advanced.className = "advanced";
   advanced.append(el("summary", "Advanced system details"));
   details(advanced, systemFields);
-  const label = el("label", "Open on startup in this browser "),
+  const preferences = el("details"),
+    label = el("label", "Open on startup"),
     start = el("select");
   for (const name of ["Dashboard", "Serial console", "Last page"]) start.append(el("option", name));
   start.selectedIndex = ["dashboard", "serial", "last"].indexOf(startup);
@@ -212,7 +213,17 @@ function mount() {
     if (startup === "last") savePreference("last-page", currentRoute);
   };
   label.append(start);
-  view.append(advanced, label);
+  start.id = "startup-page";
+  preferences.append(
+    el("summary", "Browser preferences"),
+    label,
+    el(
+      "p",
+      "Applies in this browser when you open the device without a direct page link.",
+      "field-hint"
+    )
+  );
+  view.append(advanced, preferences);
 }
 function updateNav() {
   const integrations = $("[data-feature=integrations]"),
@@ -257,7 +268,11 @@ function render() {
     ports: capabilities
       ? capabilities.serial_tcp_ports.join(", ") || "No ready listeners"
       : "Not confirmed",
-    ota: allowed ? "Enabled" : "Unavailable on this build"
+    ota: !capabilities
+      ? "Checking availability…"
+      : allowed
+        ? "Enabled"
+        : "Unavailable on this build"
   };
   for (const node of view.querySelectorAll("[data-field]"))
     setText(node, values[node.dataset.field] ?? "Not reported");
@@ -479,7 +494,7 @@ $("#view").addEventListener("device-operation", (event) => {
 api.addEventListener("activity", (event) => {
   syncShell();
   if (event.detail.operation === statusPath)
-    $("#refresh > span").textContent = event.detail.pending ? "Checking…" : "Refresh device";
+    $("#refresh > span").textContent = event.detail.pending ? "Checking…" : "Refresh status";
 });
 $("#refresh").addEventListener("click", () => {
   if (deviceOperation) return;

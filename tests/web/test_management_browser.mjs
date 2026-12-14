@@ -292,7 +292,7 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
       );
       assert.equal(
         await run(() => document.querySelector("#integration-slip-settings summary").textContent),
-        "Advanced: serial command protocol"
+        "Serial command protocol"
       );
       assert(
         (await run(() => document.querySelector("#integration-slip").textContent)).includes(
@@ -300,10 +300,10 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
         )
       );
 
-      assert(
-        (await run(() => document.querySelector(".management-intro").textContent)).includes(
-          "normal serial console"
-        )
+      assert.equal(await run(() => document.querySelector("#management-load").textContent), "");
+      assert.equal(
+        await run(() => document.querySelector("#integration-mqtt .section-heading").textContent),
+        "MQTT brokerOff"
       );
       assert.equal(
         await run(() =>
@@ -313,10 +313,7 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
         ),
         true
       );
-      assert.equal(
-        await run(() => document.querySelector("#management-state").textContent),
-        "Broker connection: Off"
-      );
+      assert.equal(await run(() => document.querySelector("#management-state").textContent), "Off");
       const count = await run(() => window.__managementTest.posts.length);
       await run(() => {
         document.querySelector("#integration-mqtt-settings").open = true;

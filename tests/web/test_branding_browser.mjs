@@ -64,9 +64,10 @@ export async function testBrandingBrowser({ page, run, check, viewport, noOverfl
     });
     await check("Startup preference applies only without a deep link", async () => {
       await run(() => (location.hash = "#/dashboard"));
-      await page.wait("document.querySelector('.advanced + label select')");
+      await page.wait("document.querySelector('#startup-page')");
       await run(() => {
-        const select = document.querySelector(".advanced + label select");
+        const select = document.querySelector("#startup-page");
+        select.closest("details").open = true;
         select.selectedIndex = 1;
         select.dispatchEvent(new Event("change"));
         history.replaceState(null, "", location.pathname);

@@ -136,7 +136,7 @@ const definitions = {
   ],
   mqtt: [
     "MQTT broker",
-    "A broker relays messages between devices. Connect ESP Serial2WiFi to one to use MQTT, for example with a home-automation system. Connections are unencrypted.",
+    "Connect the ESP to a broker to exchange MQTT messages. This connection is unencrypted.",
     [
       ["enabled", "Connect to an MQTT broker", "checkbox"],
       ["host", "Broker hostname / IPv4", "text", 63],
@@ -160,7 +160,7 @@ const definitions = {
   ],
   reporting: [
     "Publish device status",
-    "Send ESP Serial2WiFi’s Wi-Fi signal strength and free memory to an MQTT topic every minute. Requires a working broker connection above.",
+    "Send Wi-Fi signal strength and free memory to an MQTT topic every minute. Requires a connected broker.",
     [
       ["enabled", "Publish device status every minute", "checkbox"],
       ["topic", "Publish topic", "text", 31]
@@ -168,24 +168,24 @@ const definitions = {
   ],
   slip: [
     "Microcontroller integration",
-    "For attached microcontrollers running ELClient or compatible firmware. They can use ESP Serial2WiFi for networking and exchange data with custom web pages. Leave this off for ordinary serial devices.",
+    "Allow a compatible microcontroller to use the ESP’s network services and exchange data with custom web pages.",
     [["enabled", "Enable microcontroller integration", "checkbox"]]
   ],
   pins: [
     "GPIO and UART routing",
-    "Pin changes take effect after saving. GPIO 0, 2 and 15 control how the ESP boots. Swapping UART0 moves RX/TX from GPIO 3/1 to 13/15; check your wiring before saving.",
+    "Check your wiring before saving. GPIO 0, 2 and 15 determine how the ESP boots. Swapping UART0 moves RX from GPIO 3 to 13 and TX from GPIO 1 to 15.",
     [
       ["reset", "Attached MCU reset", "pin"],
       ["isp", "Attached MCU ISP", "pin"],
       ["conn", "Connection LED", "pin"],
       ["ser", "Serial activity LED", "pin"],
-      ["swap", "Swap UART0 to RX13 / TX15", "checkbox"],
+      ["swap", "Swap UART0 to RX 13 and TX 15", "checkbox"],
       ["rx_pullup", "Enable UART RX pull-up", "checkbox"]
     ]
   ],
   clock: [
     "Time service",
-    "Leave the server blank to turn off time sync. Set the UTC offset in whole hours; daylight saving time isn’t adjusted automatically.",
+    "Leave the server blank to disable time sync. The UTC offset uses whole hours and does not adjust for daylight saving time.",
     [
       ["sntp_server", "SNTP server", "text", 31],
       ["timezone_offset", "UTC offset (hours)", "number"]
@@ -286,7 +286,7 @@ function configurationTools(api, forms, signal) {
     el("summary", "Configuration export & import"),
     el(
       "p",
-      "Includes network names, addresses and usernames. Passwords are excluded. Keep this file private."
+      "The JSON file includes network names, addresses and usernames. Passwords are excluded. Keep the file private."
     ),
     save,
     label,
@@ -499,6 +499,7 @@ export function mountManagement(container, api, notice, kind = "settings") {
   message.id = "management-load";
   const state = el("p");
   state.id = "management-state";
+  state.className = "field-hint";
   state.setAttribute("role", "status");
   const reload = el("button", "Reload saved settings", "quiet");
   reload.type = "button";
@@ -509,14 +510,6 @@ export function mountManagement(container, api, notice, kind = "settings") {
   body.id = "management-forms";
   container.replaceChildren(toolbar, body);
   if (!integrations) toolbar.after(configurationTools(api, forms, lifetime.signal));
-  if (integrations)
-    container.prepend(
-      el(
-        "p",
-        "Use these features with MQTT services or a microcontroller running custom firmware. You don’t need them for a normal serial console.",
-        "management-intro"
-      )
-    );
   function showIntegrationStatus() {
     if (!integrations) return;
     const mqtt = snapshot?.mqtt,
@@ -528,15 +521,11 @@ export function mountManagement(container, api, notice, kind = "settings") {
         reconnecting: "Reconnecting…",
         failed: "Connection failed"
       };
+    const broker = current?.mqtt;
+    const enabled = mqtt?.enabled ?? broker?.enabled;
+    const status = enabled ? labels[mqtt?.state] || "Checking…" : "Off";
     state.textContent =
-      "Broker connection: " +
-      (mqtt
-        ? mqtt.enabled
-          ? labels[mqtt.state] || "Checking…"
-          : "Off"
-        : current?.mqtt?.enabled
-          ? "Checking…"
-          : "Off");
+      status + (enabled && broker?.host ? " · " + broker.host + ":" + broker.port : "");
     const available = body.querySelector("#integration-services");
     if (available && capabilities) {
       const services = [
@@ -620,8 +609,13 @@ export function mountManagement(container, api, notice, kind = "settings") {
       const summary = el("summary", title),
         detail = el("details", "", "integration-settings"),
         description = el("span", "", "field-hint");
-      if (integrations) section.append(el("h2", title), description, el("p", help));
-      else {
+      if (integrations) {
+        const header = el("div", "", "section-heading");
+        header.append(el("h2", title));
+        if (group === "mqtt") header.append(state);
+        header.append(description);
+        section.append(header, el("p", help));
+      } else {
         summary.append(description);
         detail.append(summary, el("p", help));
         section.append(detail);
@@ -633,7 +627,7 @@ export function mountManagement(container, api, notice, kind = "settings") {
       }
       body.append(section);
       if (group === "pins") {
-        const label = el("label", "Board preset — save to apply");
+        const label = el("label", "Board preset (applied when saved)");
         label.htmlFor = "management-preset";
         const select = el("select");
         select.id = label.htmlFor;
@@ -678,12 +672,11 @@ export function mountManagement(container, api, notice, kind = "settings") {
               ? "Broker settings"
               : group === "reporting"
                 ? "Publishing settings"
-                : "Advanced: serial command protocol"
+                : "Serial command protocol"
           )
         );
         section.append(settings);
         if (group === "mqtt") {
-          section.insertBefore(state, settings);
           state.setAttribute("role", "status");
           auth = el("details", "", "management-options");
           auth.append(el("summary", "Authentication"));
@@ -695,7 +688,7 @@ export function mountManagement(container, api, notice, kind = "settings") {
           settings.append(
             el(
               "p",
-              "ESP Serial2WiFi sends structured commands over the serial wires using SLIP message framing. The attached firmware must understand these commands; enabling this does not add support to the attached device."
+              "Requires ELClient or compatible firmware that understands SLIP commands. Leave this off for ordinary serial devices."
             )
           );
           const available = el("p", "", "field-hint");
@@ -757,10 +750,10 @@ export function mountManagement(container, api, notice, kind = "settings") {
               value < 0
                 ? "Unassigned"
                 : {
-                    0: "Boot selection: HIGH for normal boot",
-                    2: "Boot strap: keep HIGH at boot",
-                    15: "Boot strap: keep LOW at boot"
-                  }[value] || "Confirm board wiring";
+                    0: "Keep HIGH during normal boot",
+                    2: "Keep HIGH during boot",
+                    15: "Keep LOW during boot"
+                  }[value] || "—";
           };
         });
         const update = () => rows.forEach((f) => f());
@@ -834,7 +827,7 @@ export function mountManagement(container, api, notice, kind = "settings") {
           ),
         message: feedback,
         notice,
-        describe: () => (group === "mqtt" ? "MQTT settings saved." : "Saved.")
+        describe: () => (group === "mqtt" ? "MQTT settings saved." : title + " saved.")
       });
       if (group === "mqtt")
         draft.prepareImport = (v) => {
@@ -864,27 +857,26 @@ export function mountManagement(container, api, notice, kind = "settings") {
             if ((password.parentElement.hidden || draft.busy) && password.type === "text")
               password.parentElement.querySelector("button").click();
           }
+          const savedLabel = () => {
+            switch (group) {
+              case "description":
+                return v.description || "No description";
+              case "pins":
+                return v.swap ? "RX 13 / TX 15" : "RX 3 / TX 1";
+              case "clock":
+                return v.sntp_server || "Off";
+              case "syslog":
+                return v.syslog_host || "Off";
+              case "mqtt":
+                return "";
+              case "reporting":
+                return v.enabled ? "On · " + v.topic : "Off";
+              default:
+                return v.enabled ? "On" : "Off";
+            }
+          };
           description.textContent =
-            (integrations ? "" : " · ") +
-            (draft.dirty
-              ? "Unsaved changes"
-              : group === "description"
-                ? v.description || "No description"
-                : group === "pins"
-                  ? v.swap
-                    ? "RX13 / TX15"
-                    : "RX3 / TX1"
-                  : group === "clock"
-                    ? v.sntp_server || "Off"
-                    : group === "syslog"
-                      ? v.syslog_host || "Off"
-                      : !v.enabled
-                        ? "Off"
-                        : group === "mqtt"
-                          ? v.host + ":" + v.port
-                          : group === "reporting"
-                            ? v.topic + " · every minute"
-                            : "On");
+            (integrations ? "" : " · ") + (draft.dirty ? "Unsaved changes" : savedLabel());
           if (draft.dirty || draft.state === "error") settings.open = true;
         }
         for (const field of form.querySelectorAll("[aria-invalid=true]")) {
@@ -917,11 +909,12 @@ export function mountManagement(container, api, notice, kind = "settings") {
         outcome = el("p");
       restart.type = "button";
       outcome.setAttribute("role", "status");
+      section.classList.add("restart-section");
       section.append(
-        el("h2", "Restart ESP Serial2WiFi"),
+        el("h2", "Device restart"),
         el(
           "p",
-          "Restarting ESP Serial2WiFi disconnects Wi-Fi and serial sessions. Boot messages will be sent over serial. Make sure the attached device can safely receive them, or disconnect ESP TX from its RX pin."
+          "Restarting disconnects Wi-Fi and serial sessions. The ESP sends boot messages over serial. If the attached device cannot safely receive them, disconnect ESP TX from its RX pin before restarting."
         ),
         restart,
         outcome
@@ -987,7 +980,7 @@ export function mountManagement(container, api, notice, kind = "settings") {
         if (destroyed) return;
         current = c;
         render(c);
-        message.textContent = "Saved settings loaded.";
+        message.textContent = "";
       })
       .catch(() => {
         if (!destroyed)
@@ -1274,7 +1267,7 @@ function mountDiagnostics(container, api, notice) {
       if (!destroyed) showMode(v);
     } catch (_) {
       if (!destroyed)
-        modeState.textContent = "Debug UART mode unavailable. Use Refresh device to retry.";
+        modeState.textContent = "Debug UART mode unavailable. Use Refresh status to retry.";
     } finally {
       if (modeController === own) modeController = null;
     }
@@ -1374,7 +1367,7 @@ function mountDiagnostics(container, api, notice) {
         failures++;
         logState.textContent =
           "The debug log isn’t responding. Earlier messages are still shown." +
-          (failures >= 3 ? " Use Refresh device to retry." : "");
+          (failures >= 3 ? " Use Refresh status to retry." : "");
       }
     } finally {
       controller = null;

@@ -281,7 +281,7 @@ export function health(
   const { wifi, serial, firmware, mqtt } = status;
   const { ap, recovery, state: wifiState, label: wifiLabel } = wifiStatus(wifi);
   const wifiMeta = [
-    wifi.ip ? "IP " + wifi.ip : "No station IP address",
+    wifi.ip ? "IP " + wifi.ip : ap && wifi.ap_ip ? "IP " + wifi.ap_ip : null,
     recovery ? "Recovery AP " + wifi.ap_ip : null,
     wifi.channel === null ? null : "Channel " + count(wifi.channel),
     ap && wifi.ap_clients !== null
@@ -296,16 +296,8 @@ export function health(
       title: "Wi-Fi",
       state: wifiState,
       label: wifiLabel,
-      detail:
-        reasons[wifi.reason] ||
-        (wifi.mode === "disabled"
-          ? "Wi-Fi is turned off."
-          : ap
-            ? "Standalone access point."
-            : recovery
-              ? "Station and recovery AP are active."
-              : "Station network status."),
-      primary: wifi.ssid || "Network name not reported",
+      detail: reasons[wifi.reason] || "",
+      primary: wifi.mode === "disabled" ? "" : wifi.ssid || "Network name not reported",
       meta: wifiMeta
     },
     {
@@ -317,13 +309,13 @@ export function health(
         serialReport.hasErrors || !serial.listener_ready
           ? serialReport.detail
           : serial.target_connected === null
-            ? "Check the console for output from the attached device."
+            ? ""
             : serial.target_connected
               ? "Attached device detected."
               : "Attached device not detected.",
       primary:
         (serial.baud === null ? "Baud not reported" : count(serial.baud) + " baud") +
-        (serial.configured_format ? " · " + serial.configured_format + "" : ""),
+        (serial.configured_format ? " · " + serial.configured_format : ""),
       meta:
         count(serial.clients) +
         " serial TCP " +
@@ -338,10 +330,11 @@ export function health(
       state: "ready",
       label: "Running",
       primary: firmware.version,
-      detail:
-        firmware.ota_eligible && capabilities?.features.ota
-          ? "Wi-Fi updates enabled."
-          : "OTA is unavailable on this build.",
+      detail: !capabilities
+        ? ""
+        : firmware.ota_eligible && capabilities.features.ota
+          ? "Wi-Fi updates available"
+          : "USB updates only",
       meta: firmware.slot ? "Active slot " + firmware.slot : "Active slot not reported"
     }
   ];
@@ -358,16 +351,8 @@ export function health(
       title: "MQTT",
       state,
       label: mqttLabel,
-      primary: !mqtt ? "Not reported" : mqtt.enabled ? "Enabled" : "",
-      detail: !mqtt
-        ? "No broker state was reported."
-        : !mqtt.enabled
-          ? "MQTT is turned off."
-          : state === "connected"
-            ? "Connected to the broker."
-            : state === "failed"
-              ? "The broker rejected the connection."
-              : "Waiting for a broker connection.",
+      primary: !mqtt ? "Not reported" : "",
+      detail: state === "failed" ? "Check the broker address and credentials in Integrations." : "",
       meta: ""
     });
   }

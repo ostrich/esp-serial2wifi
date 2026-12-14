@@ -1,5 +1,5 @@
 import { DraftForm, ApiError } from "./core.js";
-import { deviceRestarted, reportedAddress } from "./status.js";
+import { deviceRestarted, reportedAddress, wifiStatus } from "./status.js";
 import {
   networkPath,
   validNetwork,
@@ -28,7 +28,10 @@ export function mountNetwork(container, api, notice) {
   const overview = el("section", "", "network-overview");
   overview.hidden = true;
   overview.setAttribute("aria-label", "Current connection");
-  const intro = el("p", "Choose how ESP Serial2WiFi connects. Nothing changes until you save.");
+  const intro = el(
+    "p",
+    "Active marks the current connection. Switching tabs keeps your edits until you save or discard them."
+  );
   const recovery = el("section", "", "network-recovery");
   recovery.hidden = true;
   recovery.setAttribute("aria-label", "Connection progress");
@@ -58,7 +61,7 @@ export function mountNetwork(container, api, notice) {
         ap
           ? "Standalone Wi-Fi"
           : both
-            ? "Wi-Fi network + recovery AP"
+            ? "Wi-Fi network and recovery access point"
             : config.mode === "disabled"
               ? "Wi-Fi off"
               : "Wi-Fi network"
@@ -80,16 +83,7 @@ export function mountNetwork(container, api, notice) {
     if (both && config.ap) details.append(el("dt", "Recovery Wi-Fi"), el("dd", config.ap.ssid));
     if (runtime?.wifi?.mode === config.mode) {
       const wifi = runtime.wifi;
-      const state =
-        wifi.state === "connected"
-          ? "Connected"
-          : wifi.state === "ready"
-            ? "Ready"
-            : wifi.state === "connecting"
-              ? "Connecting"
-              : wifi.state === "failed"
-                ? "Connection failed"
-                : "Waiting for status";
+      const state = wifiStatus(wifi).label;
       details.append(el("dt", "Status"), el("dd", state));
     }
     if (config.restart_required)
@@ -723,7 +717,7 @@ export function mountNetwork(container, api, notice) {
       const form = section(
         "station",
         "Join your Wi-Fi network",
-        "Connect ESP Serial2WiFi to your router’s 2.4 GHz Wi-Fi, then access it from devices on that network."
+        "Join a 2.4 GHz Wi-Fi network to reach the ESP through your router."
       );
       const scanButton = el("button", "Scan networks", "quiet");
       scanButton.type = "button";
@@ -802,13 +796,13 @@ export function mountNetwork(container, api, notice) {
       const form = section(
         "ap",
         "Standalone recovery Wi-Fi",
-        "Connect your computer or phone directly to ESP Serial2WiFi. This works without a router."
+        "The ESP creates a Wi-Fi network for direct access without a router."
       );
       const pw = credentials(form, "ap"),
         extra = advanced(form, "IP address, channel & advanced settings");
       const ip = control(extra, "address", "Device IPv4 address", {
         max: 15,
-        help: "Used when you connect directly to this Wi-Fi network. Default: 192.168.4.1."
+        help: "The default address is 192.168.4.1."
       });
       extra.append(
         el(
@@ -821,7 +815,7 @@ export function mountNetwork(container, api, notice) {
       const updateAddress = () => {
         const valid = ipv4(ip.value) !== null;
         addressHint.textContent = valid
-          ? "After saving, reconnect to this Wi-Fi network and open http://" + ip.value + "/."
+          ? "After saving, reconnect to this Wi-Fi network and open http://" + ip.value + "/"
           : "Enter an IPv4 address.";
       };
       form.addEventListener("input", updateAddress);
@@ -849,7 +843,7 @@ export function mountNetwork(container, api, notice) {
     const identity = section(
       "identity",
       "Hostname & discovery",
-      "Your router uses the hostname to identify ESP Serial2WiFi. Restart ESP Serial2WiFi after changing the hostname or mDNS settings."
+      "The hostname identifies the ESP on your network. Restart the ESP to apply hostname or mDNS changes."
     );
     control(identity, "hostname", "Hostname", { max: 31 });
     control(identity, "mdns", "Enable mDNS (.local names)", { type: "checkbox" });

@@ -146,9 +146,10 @@ main:focus-visible {
   color: var(--warning);
   background: var(--warning-bg);
 }
-.advanced + label {
+#startup-page {
   display: block;
-  margin-top: 1rem;
+  max-width: 24rem;
+  margin-top: 0.5rem;
 }
 .topbar {
   display: flex;
@@ -509,12 +510,14 @@ input[aria-invalid="true"] {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   border-top: 1px solid var(--line);
-  margin: 1rem 0 1.5rem;
+  margin: 1rem 0 0;
 }
 .health-card {
   min-width: 0;
   padding: 1.25rem 1.25rem 1.25rem 0;
-  border-bottom: 1px solid var(--line);
+}
+.health-card:nth-child(n + 3) {
+  border-top: 1px solid var(--line);
 }
 .health-card:nth-child(even) {
   padding-inline-start: 1.25rem;
@@ -593,6 +596,10 @@ input[aria-invalid="true"] {
 .network-identity {
   max-width: 52rem;
   border-top: 1px solid var(--line);
+}
+#view > .advanced,
+#view > .advanced + details {
+  max-width: none;
 }
 #view .management-forms > section:has(> details:first-child),
 #view .network-identity:not([open]) {
@@ -685,6 +692,9 @@ summary:focus-visible,
 @media (max-width: 48rem) {
   .health-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .health-card + .health-card {
+    border-top: 1px solid var(--line);
   }
   .health-card,
   .health-card:nth-child(even) {
@@ -1275,6 +1285,28 @@ button.quiet[aria-pressed="true"] {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   max-width: 52rem;
+}
+.section-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+.section-heading h2,
+.section-heading .field-hint {
+  margin: 0;
+}
+.section-heading .field-hint:empty {
+  display: none;
+}
+.section-heading + p,
+.restart-section p {
+  max-width: 65ch;
+  margin: 0.5rem 0;
+}
+.restart-section button {
+  margin-top: 0.75rem;
+  color: var(--error);
 }
 .management-forms h2 {
   margin-top: 0;

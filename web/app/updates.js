@@ -610,7 +610,7 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
       });
       if (destroyed) return;
       message(
-        "Activation requested. Keep this page open, reconnect to the recovery AP/network, then use Refresh device to verify the running slot/version.",
+        "Activation requested. Keep this page open, reconnect to the recovery AP/network, then use Refresh status to verify the running slot/version.",
         "awaiting-reconnect"
       );
     } catch (error) {

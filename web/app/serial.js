@@ -786,7 +786,7 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
       send.disabled = reset.disabled = true;
     }
     programReadiness.textContent = !programCapabilities
-      ? "Couldn’t check the programmer. Click Refresh device to try again."
+      ? "Couldn’t check the programmer. Click Refresh status to try again."
       : !supported
         ? "The browser programmer isn’t included in this firmware. Use the external-tool guide below."
         : !config
