@@ -449,12 +449,12 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
       );
     }
   );
-  await run(() => (document.querySelector("#serial-raw-capture").open = true));
+  await run(() => document.querySelector("[data-view=text]").click());
   await page.wait("document.querySelector('#serial-output')?.textContent.includes('device ready')");
   await check(
     "Serial loads actual settings, measured endpoints and plain-text capture",
     async () => {
-      await run(() => (document.querySelector("#serial-raw-capture").open = true));
+      await run(() => document.querySelector("[data-view=text]").click());
       assert.equal(await run(() => document.querySelector("#serial-baud").value), "115200");
       assert.equal(await run(() => document.querySelector("#serial-parity").value), "N");
       assert(
@@ -521,7 +521,7 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
     assert.equal(await run(() => window.__serialTest.posts.at(-1).path), "/api/v1/serial/clear");
   });
   await check("Command Enter/Send, UTF-8 suffix and history preserve an unsent draft", async () => {
-    await run(() => (document.querySelector("#serial-raw-capture").open = true));
+    await run(() => document.querySelector("[data-view=text]").click());
     await run(() => {
       const input = document.querySelector("#serial-command-text");
       input.value = "é";
@@ -580,12 +580,12 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
         pre.dispatchEvent(new Event("scroll"));
       });
       await page.wait(
-        "document.querySelector('#view [aria-pressed]')?.getAttribute('aria-pressed')==='false'"
+        "document.querySelector('#serial-raw-capture [aria-pressed]')?.getAttribute('aria-pressed')==='false'"
       );
       await run(() => window.__serialTest.bytes.push(...new TextEncoder().encode("new-tail\n")));
       await page.wait("document.querySelector('#serial-output').textContent.includes('new-tail')");
       assert.equal(await run(() => document.querySelector("#serial-output").scrollTop), 0);
-      await run(() => document.querySelector("#view [aria-pressed]").click());
+      await run(() => document.querySelector("#serial-raw-capture [aria-pressed]").click());
       assert(
         await run(() => {
           const p = document.querySelector("#serial-output");
@@ -760,7 +760,7 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
         s.config.clients = 0;
         s.config.programming = false;
         document.querySelector("#serial-command-text").value = "";
-        document.querySelector("#serial-raw-capture").open = false;
+        document.querySelector("[data-view=terminal]").click();
       });
       await page.wait(
         "document.querySelector('.live-console').dataset.state==='live' && !!window.__serialTest.stream"
@@ -1000,7 +1000,7 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
         await page.evaluate(
           mode === "pause"
             ? "document.querySelector('#serial-terminal-toggle').click()"
-            : "document.querySelector('#serial-raw-capture').open=true"
+            : "document.querySelector('[data-view=text]').click()"
         );
         await page.wait("document.querySelector('#terminal-unix-send').disabled");
         await run(() =>
@@ -1010,7 +1010,7 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
         await page.evaluate(
           mode === "pause"
             ? "document.querySelector('#serial-terminal-toggle').click()"
-            : "document.querySelector('#serial-raw-capture').open=false"
+            : "document.querySelector('[data-view=terminal]').click()"
         );
         await page.wait("!document.querySelector('#terminal-unix-send').disabled");
       }
@@ -1114,9 +1114,57 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
       assert.equal(await run(() => document.querySelector("#serial-recent")), null);
     }
   );
+  await check(
+    "Composer keeps the live stream, encoding, history and next draft separate",
+    async () => {
+      await run(() => {
+        const s = window.__serialTest;
+        s.originalStream = s.stream;
+        s.holdSend = true;
+        document.querySelector("#compose-mode").click();
+        const input = document.querySelector("#serial-command-text");
+        input.value = "41";
+        input.dispatchEvent(new Event("input"));
+        document.querySelector("#serial-command").requestSubmit();
+      });
+      await page.wait("typeof window.__serialTest.releaseSend==='function'");
+      await run(() => {
+        const s = window.__serialTest,
+          input = document.querySelector("#serial-command-text");
+        input.value = "NEXT";
+        input.dispatchEvent(new Event("input"));
+        s.holdSend = false;
+        s.releaseSend();
+        delete s.releaseSend;
+      });
+      await page.wait("!document.querySelector('#serial-command button').disabled");
+      assert.deepEqual(
+        await run(() => {
+          const s = window.__serialTest,
+            input = document.querySelector("#serial-command-text"),
+            mode = document.querySelector("#serial-raw-format"),
+            suffix = document.querySelector("#serial-suffix");
+          const result = [s.originalStream === s.stream, s.posts.at(-1).v.hex, input.value];
+          mode.value = "hex";
+          mode.dispatchEvent(new Event("change"));
+          input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp" }));
+          result.push(input.value, suffix.value);
+          mode.value = "text";
+          mode.dispatchEvent(new Event("change"));
+          result.push(input.value, suffix.value);
+          input.value = "";
+          mode.value = "hex";
+          mode.dispatchEvent(new Event("change"));
+          document.querySelector("#direct-mode").click();
+          return result;
+        }),
+        [true, "34310d0a", "NEXT", "", "none", "NEXT", "crlf"]
+      );
+    }
+  );
   await check("Raw hex preserves binary bytes and never answers terminal queries", async () => {
     await run(() => {
-      document.querySelector("#serial-raw-capture").open = true;
+      document.querySelector("[data-view=hex]").click();
       const f = document.querySelector("#serial-raw-format");
       f.value = "hex";
       f.dispatchEvent(new Event("change"));
@@ -1140,11 +1188,11 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
     await page.wait("document.title.includes('Device overview')");
     await run(() => (location.hash = "#/serial"));
     await page.wait("document.querySelector('#serial-uart')?.dataset.state==='clean'");
-    assert.equal(await run(() => document.querySelector("#serial-raw-capture").open), true);
+    assert.equal(await run(() => !document.querySelector("#serial-raw-capture").hidden), true);
     assert.equal(await run(() => document.querySelector("#serial-raw-format").value), "hex");
     assert.equal(await run(() => window.__serialTest.stream), null);
     assert.equal(await run(() => window.__serialTest.posts.length), sent);
-    await run(() => (document.querySelector("#serial-raw-capture").open = false));
+    await run(() => document.querySelector("[data-view=terminal]").click());
     await page.wait("document.querySelector('.live-console').dataset.state==='live'");
   });
   await check(
@@ -1269,7 +1317,7 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
   );
   await check("Serial dirty navigation guard", async () => {
     await run(() => {
-      document.querySelector("#serial-raw-capture").open = true;
+      document.querySelector("[data-view=hex]").click();
       document.querySelector("#serial-command-text").value = "keep-draft";
       window.confirm = () => false;
       location.hash = "#/dashboard";
@@ -1296,7 +1344,7 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
       await page.wait(
         "document.querySelector('#serial-uart')?.dataset.state==='clean' && document.querySelector('#serial-output')?.textContent.split(String.fromCharCode(10)).join(' ').includes('1b 5b 36 6e')"
       );
-      assert.equal(await run(() => document.querySelector("#serial-raw-capture").open), true);
+      assert.equal(await run(() => !document.querySelector("#serial-raw-capture").hidden), true);
       assert.equal(await run(() => document.querySelector("#serial-raw-format").value), "hex");
       assert.equal(await run(() => window.__serialTest.liveOpens || 0), 0);
       assert.equal(await run(() => window.__serialTest.posts.length), 0);

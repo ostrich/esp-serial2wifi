@@ -648,19 +648,65 @@ summary:focus-visible,
     monospace;
   tab-size: 4;
 }
+.console {
+  max-width: 56rem;
+}
+.console .form-actions {
+  margin-block: 0.6rem;
+  gap: 0.4rem;
+}
+.console [aria-pressed="true"] {
+  background: var(--action);
+  color: var(--action-ink);
+}
+.console > div:first-child button:last-child {
+  margin-inline-start: auto;
+}
+.console:not(.expanded) > div:first-child strong,
+body:has(.console.expanded)
+  :is(.topbar, #navigation, .page-content > :not(#view), #view > :not(.console), .skip) {
+  display: none;
+}
+.console.expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  overflow: auto;
+  padding: 1rem;
+  background: var(--canvas);
+  max-width: none;
+}
+.console.expanded .serial-output {
+  height: 60dvh;
+}
+.mobile-keys {
+  display: none;
+}
+@media (max-width: 48rem), (pointer: coarse) {
+  .mobile-keys {
+    display: flex;
+  }
+  .mobile-keys button {
+    padding: 0.4rem;
+    min-width: 2.75rem;
+  }
+}
 #serial-command {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.5rem 1rem;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 0.5rem;
   align-items: center;
 }
-#serial-command label,
+#serial-command label {
+  display: none;
+}
 #serial-command p {
+  overflow-wrap: anywhere;
+  font: 0.85rem monospace;
   grid-column: 1/-1;
 }
 #serial-command input {
   min-width: 0;
-  grid-column: 1/-1;
 }
 #serial-command select {
   min-width: 0;
@@ -671,7 +717,7 @@ summary:focus-visible,
 }
 @media (max-width: 48rem) {
   #serial-command {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

@@ -94,9 +94,10 @@ export class CaptureLog {
   }
   // One output element per log. Bound text-node sizes so an append or prefix
   // trim only edits the edges. Changing format or clearing resets the view.
-  render(pre, hex = false) {
+  render(pre, hex = false, ascii = false) {
     const chunks = hex ? this.hexChunks : this.chunks;
-    if (this.display !== chunks) {
+    if (this.display !== chunks || this.ascii !== ascii) {
+      this.ascii = ascii;
       pre.replaceChildren();
       this.display = chunks;
       this.drawn = this.removed = 0;
@@ -112,7 +113,22 @@ export class CaptureLog {
       }
     }
     while (this.drawn < chunks.length) {
-      const text = chunkText(chunks[this.drawn++]);
+      const chunk = chunks[this.drawn++];
+      let text = chunkText(chunk);
+      if (hex && ascii && chunk.bytes)
+        text = text.replace(
+          /.+/g,
+          (line) =>
+            line.padEnd(49) +
+            line
+              .split(" ")
+              .map((h) => {
+                const b = parseInt(h, 16);
+                return b >= 32 && b < 127 ? String.fromCharCode(b) : ".";
+              })
+              .join("")
+        );
+      chunk.displayLength = text.length;
       if (pre.lastChild && pre.lastChild.length + text.length <= 4096)
         pre.lastChild.appendData(text);
       else pre.append(text);
@@ -123,7 +139,7 @@ export class CaptureLog {
     if (this.display === chunks && this.drawn) {
       this.drawn--;
       // DOM offsets are UTF-16 code units, independent of byte limits.
-      this.removed += chunk.text.length;
+      this.removed += chunk.displayLength;
     }
     return chunk;
   }

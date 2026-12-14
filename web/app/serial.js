@@ -33,13 +33,23 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
     deviceAddress = null;
   const lifetime = new AbortController();
   const log = new CaptureLog(),
-    history = new CommandHistory(),
+    histories = { text: new CommandHistory(), hex: new CommandHistory() },
     programTx = new ProgramTransaction(api);
   let prepared = null,
     fileGeneration = 0,
     programController = null,
     programCapabilities = initialCapabilities;
-  const intro = el("p", "The terminal opens automatically when the serial port is available.");
+  const views = el("div", "", "form-actions"),
+    expand = el("button", "Expand", "quiet");
+  let view =
+    readPreference("serial-mode", ["raw", "terminal"], "terminal") === "raw"
+      ? readPreference("raw-format", ["hex", "text"], "text")
+      : "terminal";
+  const drafts = { text: "", hex: "" };
+  let inputMode = readPreference("send-format", ["hex", "text"], "text"),
+    composing = false,
+    sending = false;
+  const hasDraft = () => command.value || drafts[inputMode === "text" ? "hex" : "text"];
   const errorState = el("p");
   errorState.id = "serial-health";
   errorState.hidden = true;
@@ -74,15 +84,14 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
     b.type = "button";
     actions.append(b);
   }
-  const raw = el("details");
+  const raw = el("section");
   raw.id = "serial-raw-capture";
-  raw.className = "serial-disclosure";
-  raw.open = readPreference("serial-mode", ["raw", "terminal"], "terminal") === "raw";
+  raw.hidden = view === "terminal";
   const terminalHandlers = {
     blocked: () =>
       !config
         ? "Loading serial settings…"
-        : raw.open
+        : !raw.hidden
           ? "Terminal paused while raw serial tools are open."
           : changing || uartBusy
             ? "Applying serial settings…"
@@ -101,46 +110,36 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
   const terminal =
     retainedTerminal || (retainedTerminal = createTerminalConsole(api, terminalHandlers));
   terminal.attach(terminalHandlers);
-  raw.append(
-    el("summary", "Raw serial tools"),
-    el(
-      "p",
-      "Read and send text or hex bytes without terminal emulation or automatic query replies. The live terminal pauses while these tools are open.",
-      "field-hint"
-    )
-  );
-  const formatLabel = el("label", "Raw format"),
-    format = el("select");
+  const format = el("select"),
+    direct = el("button", "Direct", "quiet"),
+    compose = el("button", "Compose", "quiet");
   format.id = "serial-raw-format";
-  formatLabel.htmlFor = format.id;
-  for (const [v, t] of [
-    ["text", "UTF-8 text"],
-    ["hex", "Hex bytes"]
-  ]) {
-    const o = el("option", t);
-    o.value = v;
+  format.setAttribute("aria-label", "Send format");
+  for (const value of ["text", "hex"]) {
+    const o = el("option", value === "hex" ? "Hex" : "Text");
+    o.value = value;
     format.append(o);
   }
-  raw.append(formatLabel, format);
-  format.value = readPreference("raw-format", ["hex", "text"], "text");
-  const showFormat = () => {
-    savePreference("raw-format", format.value);
-    if (format.value === "hex") suffix.value = "none";
-    commandForm.setAttribute("aria-label", format.value === "hex" ? "Send bytes" : "Send command");
-    pre.setAttribute(
-      "aria-label",
-      format.value === "hex" ? "Hex serial capture" : "UTF-8 serial capture"
-    );
-    send.textContent = format.value === "hex" ? "Send bytes" : "Send command";
-    commandLabel.textContent = format.value === "hex" ? "Hex bytes" : "Command";
-    sendState.textContent =
-      format.value === "hex"
-        ? "Enter byte pairs, for example 00 FF 1B. Up to 256 bytes including the selected line ending."
-        : "Up to 256 UTF-8 bytes, including the line ending. Use Up/Down to recall previous commands.";
-    show();
-  };
-  format.addEventListener("change", showFormat);
-  capture.append(terminal.root);
+  format.value = inputMode;
+  const modes = el("div", "", "form-actions");
+  direct.id = "direct-mode";
+  compose.id = "compose-mode";
+  modes.append(direct, compose);
+  const keys = el("div", "", "form-actions mobile-keys");
+  for (const [name, value] of Object.entries({
+    Esc: "\x1b",
+    Tab: "\t",
+    "Ctrl+C": "\x03",
+    "Ctrl+D": "\x04",
+    "↑": "\x1b[A",
+    "↓": "\x1b[B",
+    "←": "\x1b[D",
+    "→": "\x1b[C"
+  })) {
+    const button = el("button", name, "quiet");
+    button.onclick = () => terminal.key(value);
+    keys.append(button);
+  }
   const commandForm = el("form");
   commandForm.id = "serial-command";
   commandForm.setAttribute("aria-label", "Send command");
@@ -148,6 +147,7 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
   commandLabel.htmlFor = "serial-command-text";
   const command = el("input");
   command.type = "text";
+  command.setAttribute("aria-label", "Command to send");
   command.id = "serial-command-text";
   command.autocomplete = "off";
   command.spellcheck = false;
@@ -165,30 +165,147 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
     o.value = v;
     suffix.append(o);
   }
-  suffix.value = "crlf";
-  const send = el("button", "Send command");
+  function loadInput() {
+    command.value = drafts[inputMode];
+    suffix.value = readPreference(
+      "ending-" + inputMode,
+      ["crlf", "lf", "cr", "none"],
+      inputMode === "hex" ? "none" : "crlf"
+    );
+    commandLabel.textContent = inputMode === "hex" ? "Hex bytes" : "Command";
+    command.placeholder = inputMode === "hex" ? "00 FF 1B" : "UTF-8 text";
+    preview();
+  }
+  const send = el("button", "Send"),
+    sendState = el("p");
   send.type = "submit";
-  send.disabled = true;
-  const sendState = el(
-    "p",
-    "Up to 256 UTF-8 bytes, including the line ending. Use Up/Down to recall previous commands."
-  );
   sendState.setAttribute("role", "status");
-  commandForm.append(commandLabel, command, suffixLabel, suffix, send, sendState);
+  suffix.setAttribute("aria-label", "Line ending");
+  commandForm.append(commandLabel, format, command, suffixLabel, suffix, send, sendState);
+  const more = el("details");
+  more.append(el("summary", "Device buffer"), clearDevice);
+  actions.append(more);
   raw.append(
-    commandForm,
-    el("h3", "Raw capture"),
     toolbar,
     pre,
     state,
     trimmed,
     actions,
-    el(
-      "p",
-      "Open these tools to collect raw output. This browser keeps up to 1 MiB or 10,000 lines.",
-      "field-hint"
-    )
+    el("p", "Raw capture sends no terminal replies. Up to 1 MiB or 10,000 lines.", "field-hint")
   );
+  const ascii = el("button", "ASCII", "quiet");
+  ascii.setAttribute("aria-pressed", "false");
+  ascii.onclick = () => {
+    ascii.setAttribute("aria-pressed", String(ascii.getAttribute("aria-pressed") !== "true"));
+    show();
+  };
+  toolbar.append(ascii);
+  for (const name of ["Terminal", "Text", "Hex"]) {
+    const b = el("button", name, "quiet");
+    b.dataset.view = name.toLowerCase();
+    b.onclick = () => {
+      if (
+        view === b.dataset.view ||
+        (terminal.pending &&
+          !confirm("Switch views and cancel queued input? Some bytes may already have arrived."))
+      )
+        return;
+      view = b.dataset.view;
+      raw.hidden = view === "terminal";
+      savePreference("serial-mode", raw.hidden ? "terminal" : "raw");
+      if (!raw.hidden) savePreference("raw-format", view);
+      workspace();
+      terminal.refresh();
+      if (raw.hidden) stop();
+      else tick();
+    };
+    views.append(b);
+  }
+  const identity = el("strong"),
+    fit = el("button", "Fit width", "quiet");
+  fit.onclick = () => terminal.fit();
+  terminal.format.onclick = () => {
+    if (capture.classList.contains("expanded")) expand.click();
+    details.open = true;
+    form.elements.baud.focus();
+    details.scrollIntoView({ block: "start" });
+  };
+  expand.onclick = () => {
+    const full = capture.classList.toggle("expanded");
+    identity.textContent = document.getElementById("device-name").textContent;
+    expand.textContent = full ? "Exit expanded" : "Expand";
+    capture.scrollIntoView({ block: "start" });
+  };
+  views.prepend(identity);
+  views.append(terminal.format, fit, expand);
+  capture.className = "console";
+  capture.append(views, terminal.root, raw, modes, keys, commandForm);
+  function workspace() {
+    for (const b of views.querySelectorAll("[data-view]"))
+      b.setAttribute("aria-pressed", String(b.dataset.view === view));
+    fit.hidden = terminal.root.hidden = modes.hidden = terminal.options.hidden = !raw.hidden;
+    commandForm.hidden = raw.hidden && !composing;
+    keys.hidden = !commandForm.hidden;
+    compose.setAttribute("aria-pressed", String(composing));
+    direct.setAttribute("aria-pressed", String(!composing));
+    terminal.direct(commandForm.hidden);
+    ascii.hidden = view !== "hex";
+    pre.setAttribute("aria-label", view === "hex" ? "Hex serial capture" : "UTF-8 serial capture");
+    show();
+    updateSend();
+  }
+  direct.onclick = () => {
+    composing = false;
+    workspace();
+    terminal.root.querySelector("textarea")?.focus();
+  };
+  compose.onclick = () => {
+    composing = true;
+    workspace();
+    command.focus();
+  };
+  function preview() {
+    try {
+      const h = commandBody(command.value, suffix.value, inputMode).get("hex");
+      sendState.textContent = h.length / 2 + " / 256 bytes · " + h.match(/../g).join(" ");
+    } catch (e) {
+      sendState.textContent = command.value ? e.message : "Up to 256 bytes. ↑/↓ history.";
+    }
+  }
+  command.oninput = preview;
+  command.onpaste = (e) => {
+    if (/[\r\n]/.test(e.clipboardData.getData("text")) && inputMode === "text") {
+      e.preventDefault();
+      sendState.textContent = "Paste one line at a time.";
+    }
+  };
+  format.onchange = () => {
+    if (inputMode === format.value) return;
+    drafts[inputMode] = command.value;
+    inputMode = format.value;
+    savePreference("send-format", inputMode);
+    loadInput();
+  };
+  suffix.onchange = () => {
+    savePreference("ending-" + inputMode, suffix.value);
+    preview();
+  };
+  function updateSend() {
+    send.disabled =
+      sending ||
+      changing ||
+      programTx.busy ||
+      uartBusy ||
+      !config ||
+      config.programming ||
+      config.queued_bytes > 0 ||
+      (raw.hidden && !terminal.canSend());
+    format.disabled = suffix.disabled = sending;
+    for (const b of views.querySelectorAll("button[data-view]"))
+      b.disabled = sending || changing || programTx.busy;
+    for (const b of keys.children) b.disabled = !terminal.canSend();
+  }
+  terminal.root.addEventListener("availability", updateSend);
   const connections = el("details", "", "serial-disclosure");
   connections.id = "serial-tcp";
   const endpoints = el("div"),
@@ -409,25 +526,18 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
   mcu.id = "serial-mcu-tools";
   mcu.append(el("summary", "MCU programming and reset"), resetSection, programming, guide);
   const tools = el("div", "", "serial-tools");
-  tools.append(terminal.options, details, connections, raw, mcu);
-  container.replaceChildren(intro, errorState, capture, tools);
+  tools.append(terminal.options, details, connections, mcu);
+  container.replaceChildren(errorState, capture, tools);
   details.addEventListener("toggle", () => {
     if (details.open) refresh();
   });
-  raw.addEventListener("toggle", () => {
-    if (destroyed) return;
-    savePreference("serial-mode", raw.open ? "raw" : "terminal");
-    terminal.refresh();
-    if (raw.open) tick();
-    else stop();
-  });
   function show() {
     const position = pre.scrollTop;
-    log.render(pre, format.value === "hex");
+    log.render(pre, view === "hex", ascii.getAttribute("aria-pressed") === "true");
     pre.scrollTop = follow ? pre.scrollHeight : position;
-    trimmed.hidden = !(format.value === "hex" ? log.hexTrimmedBytes : log.trimmedBytes);
+    trimmed.hidden = !(view === "hex" ? log.hexTrimmedBytes : log.trimmedBytes);
     trimmed.textContent =
-      format.value === "hex"
+      view === "hex"
         ? `Locally trimmed ${log.hexTrimmedBytes.toLocaleString()} raw bytes. Earlier bytes are no longer in this browser view.`
         : `Locally trimmed ${log.trimmedBytes.toLocaleString()} displayed UTF-8 bytes (${log.trimmedLines.toLocaleString()} newlines). Earlier text is no longer in this browser view.`;
   }
@@ -450,7 +560,7 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
   }
   async function tick() {
     clearTimeout(timer);
-    if (destroyed || paused || document.hidden || !raw.open || flight || terminal.active) return;
+    if (destroyed || paused || document.hidden || raw.hidden || flight || terminal.active) return;
     const controller = new AbortController();
     flight = controller;
     try {
@@ -482,7 +592,14 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
       retry.hidden = false;
     } finally {
       if (flight === controller) flight = null;
-      if (!destroyed && !paused && !document.hidden && raw.open && !terminal.active && failures < 3)
+      if (
+        !destroyed &&
+        !paused &&
+        !document.hidden &&
+        !raw.hidden &&
+        !terminal.active &&
+        failures < 3
+      )
         timer = setTimeout(tick, 500);
     }
   }
@@ -550,7 +667,7 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
     configReadAt = Date.now();
     terminal.setSettings(v);
     terminal.refresh(v);
-    send.disabled = changing || programTx.busy || v.programming || v.queued_bytes > 0;
+
     reset.disabled = programTx.busy || v.reset_pin === null || v.programming || v.queued_bytes > 0;
     updateProgramControls();
     showConnections();
@@ -631,7 +748,7 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
       programCapabilities?.features.optiboot_upload &&
       programCapabilities.features.optiboot_readback;
     const occupied = changing || draft.busy || programTx.busy;
-    send.disabled = occupied || !config || config.programming || config.queued_bytes > 0;
+    updateSend();
     reset.disabled =
       occupied ||
       !config ||
@@ -735,7 +852,14 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
   command.addEventListener("keydown", (event) => {
     if (event.key === "ArrowUp" || event.key === "ArrowDown") {
       event.preventDefault();
-      command.value = history.move(event.key === "ArrowUp" ? -1 : 1, command.value);
+      const item = histories[inputMode].move(
+        event.key === "ArrowUp" ? -1 : 1,
+        suffix.value + "\n" + command.value
+      );
+      if (item) {
+        [suffix.value, command.value] = item.split("\n");
+        preview();
+      }
     }
   });
   function beginChange() {
@@ -752,7 +876,7 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
       draft.setLocked(false);
       await refresh();
       updateProgramControls();
-      if (raw.open) tick();
+      if (!raw.hidden) tick();
     }
   }
   commandForm.addEventListener("submit", async (event) => {
@@ -760,35 +884,47 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
     if (changing || send.disabled) return;
     let body;
     try {
-      body = commandBody(command.value, suffix.value, format.value);
+      body = commandBody(command.value, suffix.value, inputMode);
     } catch (error) {
       sendState.textContent = error.message;
       return;
     }
-    if (!beginChange()) return;
-    const text = command.value;
+    const live = raw.hidden;
+    if (!live && !beginChange()) return;
+    sending = true;
+    updateSend();
+    const text = command.value,
+      ending = suffix.value;
     try {
-      const value = await api.request("/api/v1/serial/send", {
-        method: "POST",
-        body,
-        signal: lifetime.signal,
-        retries: 0,
-        validate: (v) =>
-          v?.schema === 1 &&
-          Number.isInteger(v.accepted_bytes) &&
-          v.accepted_bytes === body.get("hex").length / 2
-      });
+      const bytes = Uint8Array.from(body.get("hex").match(/../g), (x) => parseInt(x, 16));
+      if (live) {
+        if (!(await terminal.compose(bytes))) throw { ambiguous: true };
+      } else
+        await api.request("/api/v1/serial/send", {
+          method: "POST",
+          body,
+          signal: lifetime.signal,
+          retries: 0,
+          validate: (v) =>
+            v?.schema === 1 &&
+            Number.isInteger(v.accepted_bytes) &&
+            v.accepted_bytes === body.get("hex").length / 2
+        });
       if (destroyed) return;
-      history.sent(text);
-      command.value = "";
-      sendState.textContent = `${value.accepted_bytes.toLocaleString()} bytes sent to the UART queue.`;
+      if (text) histories[inputMode].sent(ending + "\n" + text);
+      if (command.value === text) {
+        drafts[inputMode] = command.value = "";
+        sendState.textContent = "Bytes queued: " + bytes.length;
+      }
     } catch (error) {
       if (destroyed) return;
       sendState.textContent = error.ambiguous
         ? "ESP Serial2WiFi didn’t reply. The command may have been sent; check the device before sending it again. Your text is still here."
         : "The command wasn’t sent. Check the serial settings and try again. Your text is still here.";
     } finally {
-      await endChange();
+      sending = false;
+      if (!live) await endChange();
+      else updateSend();
     }
   });
   clearDevice.addEventListener("click", async () => {
@@ -851,20 +987,21 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
     }
   });
   const beforeUnload = (event) => {
-    if (command.value || changing || programTx.busy) {
+    if (hasDraft() || terminal.pending || changing || programTx.busy) {
       event.preventDefault();
       event.returnValue = "";
     }
   };
   window.addEventListener("beforeunload", beforeUnload);
   updateAddress(initialStatus);
-  if (format.value === "hex") showFormat();
+  loadInput();
+  workspace();
   // Finish the small settings/capability reads before starting the larger
   // capture responses; the ESP shares its heap with the active TCP bridge.
   refresh().then(() => {
     if (!destroyed) {
       terminal.refresh();
-      if (raw.open) tick();
+      if (!raw.hidden) tick();
     }
   });
   return {
@@ -882,7 +1019,14 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
           "Serial error readings are out of date. Refresh after reconnecting.";
     },
     canLeave: () =>
-      !(draft.dirty || draft.busy || command.value || changing || programTx.busy) ||
+      !(
+        draft.dirty ||
+        draft.busy ||
+        hasDraft() ||
+        terminal.pending ||
+        changing ||
+        programTx.busy
+      ) ||
       confirm(
         "Leave Serial & MCU? You’ll lose unsaved changes. Leaving during programming can leave the MCU partly written."
       ),
@@ -898,7 +1042,7 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
       stop();
       draft.destroy();
       command.value = "";
-      history.items.length = 0;
+      terminal.root.removeEventListener("availability", updateSend);
       document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("beforeunload", beforeUnload);
     }

@@ -45,7 +45,7 @@ export async function testBrandingBrowser({ page, run, check, viewport, noOverfl
     await run(() => (location.hash = "#/serial"));
     await page.wait("document.querySelector('#serial-uart')?.dataset.state==='clean'");
     await check("Default serial preferences do not send commands", async () => {
-      assert.equal(await run(() => document.querySelector("#serial-raw-capture").open), false);
+      assert.equal(await run(() => !document.querySelector("#serial-raw-capture").hidden), false);
       assert.equal(await run(() => document.querySelector("#serial-raw-format").value), "text");
       assert.deepEqual(posts, []);
     });
@@ -58,7 +58,7 @@ export async function testBrandingBrowser({ page, run, check, viewport, noOverfl
     await reload("document.querySelector('#serial-uart')?.dataset.state==='clean'");
     await check("Product preferences persist across reloads", async () => {
       assert.equal(await run(() => document.documentElement.dataset.theme), "light");
-      assert.equal(await run(() => document.querySelector("#serial-raw-capture").open), false);
+      assert.equal(await run(() => !document.querySelector("#serial-raw-capture").hidden), false);
       assert.equal(await run(() => document.querySelector("#serial-raw-format").value), "text");
       assert.deepEqual(posts, []);
     });
@@ -72,7 +72,7 @@ export async function testBrandingBrowser({ page, run, check, viewport, noOverfl
         await run(() => document.documentElement.dataset.theme),
         await run(() => (matchMedia("(prefers-color-scheme:dark)").matches ? "dark" : "light"))
       );
-      assert.equal(await run(() => document.querySelector("#serial-raw-capture").open), false);
+      assert.equal(await run(() => !document.querySelector("#serial-raw-capture").hidden), false);
       assert.equal(await run(() => document.querySelector("#serial-raw-format").value), "text");
       assert.deepEqual(posts, []);
     });

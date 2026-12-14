@@ -10,10 +10,10 @@ export function createTerminalConsole(api, handlers = {}) {
   toolbar.className = "terminal-toolbar";
   const heading = el("div");
   heading.className = "terminal-heading";
-  const title = el("h2", "Live terminal"),
-    format = el("span");
+  const title = el("span"),
+    format = el("button", "Serial settings", "quiet");
   format.id = "serial-terminal-format";
-  heading.append(title, format);
+  heading.append(title);
   const toggle = el("button", "Pause terminal");
   toggle.type = "button";
   toggle.className = "quiet";
@@ -27,10 +27,7 @@ export function createTerminalConsole(api, handlers = {}) {
   const host = el("div");
   host.id = "serial-terminal";
   host.className = "terminal-host";
-  const hint = el(
-    "p",
-    "Click the screen to type. A quiet device may show nothing until it transmits. Ctrl+] moves focus to the terminal controls."
-  );
+  const hint = el("p");
   hint.className = "field-hint";
   hint.id = "serial-terminal-hint";
   const options = el("details"),
@@ -69,6 +66,42 @@ export function createTerminalConsole(api, handlers = {}) {
       "Changes this browser’s display. Devices that query the terminal size receive the current dimensions."
     )
   );
+  const preset = el("select"),
+    small = el("button", "Smaller font", "quiet");
+  preset.setAttribute("aria-label", "Terminal size preset");
+  for (const name of ["Custom", "Fit width", "80 × 24", "100 × 30", "132 × 43"])
+    preset.append(el("option", name));
+  preset.onchange = () => {
+    if (!term || !preset.selectedIndex) return;
+    const [cols, rows] =
+      preset.selectedIndex === 1
+        ? [
+            Math.max(
+              20,
+              Math.min(
+                240,
+                Math.floor(
+                  ((host.clientWidth - 34) * term.cols) /
+                    host.querySelector(".xterm-screen").clientWidth
+                )
+              )
+            ),
+            term.rows
+          ]
+        : preset.value.split(" × ").map(Number);
+    dimensions[0].value = cols;
+    dimensions[1].value = rows;
+    geometry.requestSubmit();
+  };
+  geometry.oninput = () => (preset.selectedIndex = 0);
+  options.insertBefore(preset, geometry);
+  small.onclick = () => {
+    if (!term) return;
+    term.options.fontSize = term.options.fontSize === 14 ? 12 : 14;
+    term.element.style.fontSize = term.options.fontSize + "px";
+    small.textContent = term.options.fontSize === 14 ? "Smaller font" : "Standard font";
+  };
+  options.append(small);
   const unix = el("details", "", "management-options"),
     command = el("pre", "stty rows 24 cols 80", "serial-guide"),
     copyButton = el("button", "Copy command", "quiet"),
@@ -101,6 +134,7 @@ export function createTerminalConsole(api, handlers = {}) {
   );
   options.append(unix);
   const showDimensions = () => {
+    title.textContent = term.cols + " × " + term.rows;
     command.textContent = "stty rows " + term.rows + " cols " + term.cols;
     copyState.hidden = true;
   };
@@ -137,7 +171,8 @@ export function createTerminalConsole(api, handlers = {}) {
     wanted = true,
     retryTimer = null,
     retryAttempt = 0;
-  let queue = [],
+  let composed,
+    queue = [],
     queued = 0,
     batch = 64,
     sending = false,
@@ -151,6 +186,7 @@ export function createTerminalConsole(api, handlers = {}) {
   }
   function updateSend() {
     sendButton.disabled = !canSend();
+    root.dispatchEvent(new Event("availability"));
   }
   function update() {
     toggle.textContent = wanted ? "Pause terminal" : "Resume terminal";
@@ -166,6 +202,8 @@ export function createTerminalConsole(api, handlers = {}) {
     restoring = false;
     controller?.abort();
     controller = null;
+    composed?.(false);
+    composed = null;
     queue = [];
     queued = 0;
     clearTimeout(retryTimer);
@@ -340,6 +378,10 @@ export function createTerminalConsole(api, handlers = {}) {
         if (id !== generation) break;
         queue.shift();
         queued -= next.length;
+        if (!queued) {
+          composed?.(true);
+          composed = null;
+        }
       }
     } catch (error) {
       if (id === generation)
@@ -410,7 +452,7 @@ export function createTerminalConsole(api, handlers = {}) {
         );
         status.textContent = replay.gap
           ? "Live. Some earlier output is no longer available."
-          : "Live — click the screen to type.";
+          : "Live";
       });
       return;
     }
@@ -544,7 +586,32 @@ export function createTerminalConsole(api, handlers = {}) {
   initialized.then(reconcile);
   return {
     root,
+    format,
+    fit() {
+      preset.selectedIndex = 1;
+      preset.onchange();
+    },
     options,
+    canSend,
+    get pending() {
+      return queued > 0;
+    },
+    compose(bytes) {
+      if (!canSend()) return false;
+      return new Promise((resolve) => {
+        composed = resolve;
+        enqueue(bytes);
+      });
+    },
+    direct(on) {
+      host.inert = !on;
+      hint.textContent = on
+        ? "Click to type immediately. Ctrl+] returns to controls."
+        : "Compose below. Send or Enter transmits your draft.";
+    },
+    key(value) {
+      if (!host.inert && ready) enqueue(encoder.encode(value));
+    },
     get failed() {
       return !initializing && !term;
     },
