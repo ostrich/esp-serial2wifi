@@ -1186,7 +1186,13 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
       assert.equal(await run(() => window.__serialTest.posts.length), before);
     }
   );
-  await check("Compose labels and controls line up in Text and Hex", async () => {
+  await check("Command entry labels and controls line up in Text and Hex", async () => {
+    assert.deepEqual(
+      await run(() =>
+        ["direct-mode", "compose-mode"].map((id) => document.getElementById(id).textContent)
+      ),
+      ["Live typing", "Command entry"]
+    );
     await run(() => document.querySelector("#compose-mode").click());
     for (const width of [360, 1440]) {
       await viewport(width);
@@ -1219,7 +1225,7 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
     await run(() => document.querySelector("#direct-mode").click());
   });
   await check(
-    "Composer keeps the live stream, encoding, history and next draft separate",
+    "Command entry keeps the live stream, encoding, history and next draft separate",
     async () => {
       await run(() => {
         const s = window.__serialTest;

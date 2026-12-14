@@ -611,8 +611,8 @@ export function createTerminalConsole(api, handlers = {}) {
     direct(on) {
       host.inert = !on;
       hint.textContent = on
-        ? "Direct sends each keystroke when the terminal has focus. Ctrl+] returns to the controls."
-        : "Compose lets you edit text or hex bytes before pressing Enter or Send.";
+        ? "Each keystroke is sent immediately. Press Ctrl+] to return to the controls."
+        : "Edit text or hex bytes before sending. Press Enter or click Send when ready.";
     },
     key(value) {
       if (!host.inert && ready) enqueue(encoder.encode(value));

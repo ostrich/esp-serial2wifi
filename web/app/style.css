@@ -819,7 +819,7 @@ summary:focus-visible,
   font-size: 0.9rem;
 }
 @media (max-width: 48rem) {
-  .console > div:first-child button,
+  .console > [role="group"] button,
   .terminal-toolbar button {
     padding-inline: 0.45rem;
     font-size: 0.9rem;

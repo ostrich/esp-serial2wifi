@@ -111,8 +111,8 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
     retainedTerminal || (retainedTerminal = createTerminalConsole(api, terminalHandlers));
   terminal.attach(terminalHandlers);
   const format = el("select"),
-    direct = el("button", "Direct", "quiet"),
-    compose = el("button", "Compose", "quiet");
+    direct = el("button", "Live typing", "quiet"),
+    compose = el("button", "Command entry", "quiet");
   format.id = "serial-raw-format";
   views.setAttribute("role", "group");
   views.setAttribute("aria-label", "Output view and serial settings");

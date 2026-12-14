@@ -177,9 +177,9 @@ pause the other browser terminal, or close its TCP session, to switch clients.
 **Pause terminal** stops this browser’s live session; it does not stop the attached
 device.
 
-- **Direct** sends keystrokes immediately when the terminal has focus.
+- **Live typing** sends keystrokes immediately when the terminal has focus.
   Press Ctrl+] to return to the controls.
-- **Compose** keeps the live terminal running while you edit. Choose **Text**
+- **Command entry** keeps the live terminal running while you edit. Choose **Text**
   for UTF-8 or **Hex** for byte pairs. Check the line ending and byte preview,
   then press Enter or **Send**. The 256-byte limit includes the ending.
   Up and Down recall sent commands separately for each format.

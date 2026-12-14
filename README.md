@@ -58,9 +58,9 @@ behavior and optional features.
 ESP Serial2WiFi builds on [esp-link](https://github.com/jeelabs/esp-link)’s serial bridge and MCU integrations, with
 substantial changes to everyday use, reliability and development:
 
-- **Interactive browser terminal.** xterm.js renders terminal controls and sends
-  keystrokes immediately in Direct mode. Compose a line or exact bytes before
-  sending, or inspect raw text and hex without terminal emulation.
+- **Interactive browser terminal.** In the xterm.js terminal, **Live typing**
+  sends each keystroke immediately. **Command entry** lets you edit text or hex
+  bytes before sending. Text and Hex views show raw output without terminal emulation.
 - **Redesigned web interface.** Responsive pages, light/dark themes, clearer
   settings and save verification. Network setup separates standalone Wi-Fi from
   joining a router, and lets you change the standalone AP’s IP address.
