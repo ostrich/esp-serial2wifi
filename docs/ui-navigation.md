@@ -13,9 +13,12 @@ Prefer the automated test commands in
 
 Open the fixture origin's `/index.html#/dashboard` to override startup preferences. Identify the page by the
 `recovery-demo · Device overview` title, `Main navigation` landmark and
-`Refresh device` button. Readiness is `body[data-ready=true]` and the connection
+`Refresh status` button. Readiness is `body[data-ready=true]` and the connection
 status showing the synthetic device `recovery-demo`. An empty description is blank.
 `/` redirects to `/index.html`.
+
+Expand **Browser preferences** to find **Open on startup**. A direct route
+still opens the requested screen regardless of the saved preference.
 
 ## Overview → a settings screen
 
@@ -55,12 +58,23 @@ without checking its attached target and other terminal owners.
 
 ## Diagnostics and installed files
 
-In **Diagnostics**, wait for **Device debug log** to contain fixture text.
-Use **Filter log** and clear the search field to restore the view. For the
-custom-page inventory, open **Custom web pages** in the updates fixture.
+In **Diagnostics**, wait for **Device health** readings and fixture text in the
+**Device log** directly below. Use **Filter messages** and clear the search
+field to restore the view. Expand **Export diagnostics** below the log to find
+**Download report**. **Debug UART output** has its own disclosure.
+
+In the updates fixture, open **Custom web pages**.
 Wait for the Installed files list or its empty state. **Show more files**
 appends the next batch. **Reload device information** returns to the first
 batch. These checks require no upload, deletion or device restart.
+
+## Firmware → activation
+
+Open **Firmware** in the updates fixture and wait for **Running firmware**
+to show a version. A supported device names the file for its update slot.
+**Activate and verify** appears only after the fixture accepts the upload.
+Use the simulated upload in tests/web/test_updates_browser.mjs for this route.
+USB-only devices provide **Serial recovery** instead.
 
 ## Recovery and readiness
 

@@ -60,7 +60,8 @@ README; its `flash_serial.py` uses the archive’s manifest and needs no compile
 ### Updating over Wi-Fi
 
 On a supported 4 MB device, open **Firmware**, select the image for the target
-slot shown on screen, upload it, then activate it. Activation restarts the ESP.
+slot shown on screen and upload it. Once the device accepts the upload, review
+the warning under **Activate and verify**. Activation restarts the ESP.
 Reconnect and reload the page to check the version and active slot. If another
 upload replaces yours before activation, select and upload your image again.
 Use the current CLI with updated devices. Older CLI versions cannot return the
@@ -115,7 +116,7 @@ control the attached device, not the ESP itself.
 ## Copy or restore settings
 
 Browser tabs show the hostname first. Check it before saving when you have
-several devices open. On the dashboard, **Open on startup in this browser**
+several devices open. On the dashboard, **Browser preferences → Open on startup**
 lets you choose Dashboard, Serial console or Last page. A direct link to a
 specific page takes precedence.
 
@@ -185,7 +186,7 @@ device.
 - **Text** and **Hex** above the display switch to raw capture and stop
   automatic terminal replies. The output view and send format are independent.
   For example, send 41 in Hex to transmit one A with **No ending** selected.
-  Use **ASCII** to show printable characters beside captured hex bytes.
+  Use **ASCII column** to show printable characters beside captured hex bytes.
 
 **Expand** gives the console more room. **Fit width** calculates columns for
 the available space. **Terminal options** offers presets and custom sizes. Devices that query
@@ -247,10 +248,12 @@ to update the ESP itself.
 | Cannot connect after a change  | Check the selected Wi-Fi network and new address; use the recovery AP after a failed router connection.  |
 | Update reply lost              | Reconnect and check version/slot before repeating an upload or activation.                               |
 
-**Download redacted diagnostics** excludes IP and MAC addresses by default.
+**Diagnostics** shows device health above the live log. Expand **Export diagnostics**
+below the log and choose **Download report**. The report excludes log messages,
+passwords, network names, IP addresses and MAC addresses by default.
 Select **Include IP and MAC addresses** only when those details are needed.
 The separate debug log can contain private data. Review it before sharing.
-**Filter log** limits what you see, copy and download. **Clear view** affects
+**Filter messages** limits what you see, copy and download. **Clear view** affects
 only the browser. Use **Jump to latest** to resume following output.
 
 Diagnostics counters reset when the ESP restarts. Recorded errors alone do not
