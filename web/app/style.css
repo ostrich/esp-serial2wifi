@@ -432,6 +432,7 @@ input[aria-invalid="true"] {
   }
   .status {
     order: 4;
+    min-width: min(8rem, 100%);
     justify-content: end;
     flex: 1;
     white-space: normal;
@@ -462,7 +463,7 @@ input[aria-invalid="true"] {
     flex: 1;
   }
   .page-content {
-    padding: 1.5rem 1rem;
+    padding: 0.85rem 1rem;
   }
   .page-heading {
     align-items: flex-start;
@@ -679,8 +680,30 @@ summary:focus-visible,
   background: var(--action);
   color: var(--action-ink);
 }
-.console > div:first-child button:last-child {
+#console-expand {
   margin-inline-start: auto;
+}
+@media (min-width: 48.01rem) {
+  #console-expand {
+    order: 1;
+  }
+}
+@media (max-width: 48rem) {
+  .console > div:first-child button {
+    padding-inline: 0.55rem;
+  }
+  .page-heading {
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+  }
+  .page-heading h1 {
+    font-size: 1.25rem;
+  }
+  #refresh {
+    font-size: 0.875rem;
+    padding-inline: 0.5rem;
+  }
 }
 .console:not(.expanded) > div:first-child strong,
 body:has(.console.expanded)

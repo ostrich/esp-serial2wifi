@@ -81,7 +81,9 @@ export function createTerminalConsole(api, handlers = {}) {
               Math.min(
                 240,
                 Math.floor(
-                  ((host.clientWidth - 34) * term.cols) /
+                  ((root.parentElement.querySelector("[data-view]").parentElement.clientWidth -
+                    36) *
+                    term.cols) /
                     host.querySelector(".xterm-screen").clientWidth
                 )
               )

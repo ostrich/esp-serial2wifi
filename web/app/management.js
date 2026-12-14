@@ -151,7 +151,7 @@ const definitions = {
           ["clear", "Clear password"]
         ]
       ],
-      ["password", "New password (for Replace)", "password", 69],
+      ["password", "New password", "password", 69],
       ["clean_session", "Clean session", "checkbox"],
       ["timeout", "Send timeout (seconds)", "number"],
       ["keepalive", "Keepalive (seconds)", "number"]
@@ -767,16 +767,12 @@ export function mountManagement(container, api, notice, kind = "settings") {
         form.addEventListener("change", update);
         form._updatePins = update;
       }
-      if (group === "mqtt")
-        auth.append(
-          el(
-            "p",
-            c.mqtt.password_configured
-              ? "A password is saved. Leave it unchanged or choose a new one."
-              : "No MQTT password is saved.",
-            "field-hint"
-          )
-        );
+      if (group === "mqtt") {
+        const { password, password_action } = form.elements;
+        password_action.oninput = () => {
+          if (password_action.value !== "replace") password.value = "";
+        };
+      }
       const feedback = el("p");
       feedback.setAttribute("role", "status");
       const actions = el("div", "", "form-actions"),
@@ -858,8 +854,17 @@ export function mountManagement(container, api, notice, kind = "settings") {
       draft.addEventListener("state", () => {
         const v = draft.baseline;
         if (v) {
+          if (group === "mqtt") {
+            const { password, password_action } = form.elements;
+            password_action.options[0].textContent = current.mqtt.password_configured
+              ? "Keep saved password"
+              : "No password saved";
+            password.parentElement.hidden = password_action.value !== "replace";
+            if ((password.parentElement.hidden || draft.busy) && password.type === "text")
+              password.parentElement.querySelector("button").click();
+          }
           description.textContent =
-            " · " +
+            (integrations ? "" : " · ") +
             (draft.dirty
               ? "Unsaved changes"
               : group === "description"
@@ -1379,6 +1384,7 @@ function mountDiagnostics(container, api, notice) {
       serialReport = report || serialErrorSummary(s);
       serialState.textContent = serialReport.label + ". " + serialReport.detail;
       seenAt = Date.now();
+      age.textContent = "Updated just now.";
       exportButton.disabled = false;
       overview.textContent =
         s.hostname +

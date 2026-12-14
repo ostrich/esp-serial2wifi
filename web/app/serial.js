@@ -114,6 +114,8 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
     direct = el("button", "Direct", "quiet"),
     compose = el("button", "Compose", "quiet");
   format.id = "serial-raw-format";
+  views.setAttribute("role", "group");
+  views.setAttribute("aria-label", "Output view and serial settings");
   format.setAttribute("aria-label", "Send format");
   for (const value of ["text", "hex"]) {
     const o = el("option", value === "hex" ? "Hex" : "Text");
@@ -124,6 +126,8 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
   const modes = el("div", "", "form-actions");
   direct.id = "direct-mode";
   compose.id = "compose-mode";
+  modes.setAttribute("role", "group");
+  modes.setAttribute("aria-label", "Terminal input");
   modes.append(direct, compose);
   const keys = el("div", "", "form-actions mobile-keys");
   for (const [name, value] of Object.entries({
@@ -156,7 +160,7 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
   const suffix = el("select");
   suffix.id = "serial-suffix";
   for (const [v, t] of [
-    ["none", "Nothing"],
+    ["none", "No ending"],
     ["cr", "CR"],
     ["lf", "LF"],
     ["crlf", "CR + LF"]
@@ -223,7 +227,10 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
   }
   const identity = el("strong"),
     fit = el("button", "Fit width", "quiet");
+  fit.id = "terminal-fit";
+  expand.id = "console-expand";
   fit.onclick = () => terminal.fit();
+  terminal.format.title = "Open serial settings";
   terminal.format.onclick = () => {
     if (capture.classList.contains("expanded")) expand.click();
     details.open = true;
@@ -237,7 +244,7 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
     capture.scrollIntoView({ block: "start" });
   };
   views.prepend(identity);
-  views.append(terminal.format, fit, expand);
+  views.append(expand, terminal.format, fit);
   capture.className = "console";
   capture.append(views, terminal.root, raw, modes, keys, commandForm);
   function workspace() {
@@ -266,6 +273,12 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
   };
   function preview() {
     try {
+      if (!command.value) {
+        sendState.textContent =
+          "Up to 256 bytes. ↑/↓ history." +
+          (suffix.value === "none" ? "" : " Send the line ending alone with Enter.");
+        return;
+      }
       const h = commandBody(command.value, suffix.value, inputMode).get("hex");
       sendState.textContent = h.length / 2 + " / 256 bytes · " + h.match(/../g).join(" ");
     } catch (e) {
@@ -300,7 +313,7 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
       config.programming ||
       config.queued_bytes > 0 ||
       (raw.hidden && !terminal.canSend());
-    format.disabled = suffix.disabled = sending;
+    direct.disabled = compose.disabled = format.disabled = suffix.disabled = sending;
     for (const b of views.querySelectorAll("button[data-view]"))
       b.disabled = sending || changing || programTx.busy;
     for (const b of keys.children) b.disabled = !terminal.canSend();
@@ -1010,6 +1023,7 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
       programCapabilities = c || null;
       updateProgramControls();
       updateAddress(s);
+      identity.textContent = s.hostname;
       errorState.hidden = !report?.hasErrors;
       if (report) errorState.textContent = report.label + ". " + report.detail;
     },
@@ -1034,6 +1048,7 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
       destroyed = true;
       lifetime.abort();
       clearTimeout(configRetry);
+      terminal.format.onclick = null;
       terminal.suspend();
       fileGeneration++;
       programController?.abort();

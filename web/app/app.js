@@ -206,8 +206,11 @@ function mount() {
     start = el("select");
   for (const name of ["Dashboard", "Serial console", "Last page"]) start.append(el("option", name));
   start.selectedIndex = ["dashboard", "serial", "last"].indexOf(startup);
-  start.onchange = () =>
-    savePreference("startup", ["dashboard", "serial", "last"][start.selectedIndex]);
+  start.onchange = () => {
+    startup = ["dashboard", "serial", "last"][start.selectedIndex];
+    savePreference("startup", startup);
+    if (startup === "last") savePreference("last-page", currentRoute);
+  };
   label.append(start);
   view.append(advanced, label);
 }
@@ -268,7 +271,11 @@ function render() {
       ["failed", "degraded"].includes(c.state) ||
       (c.id === "wifi" && s.wifi.mode === "station_ap")
     )
-      issues.push([c.id === "wifi" ? "network" : "diagnostics", c.title + " · " + c.label]);
+      issues.push([
+        c.id === "wifi" ? "network" : c.id === "mqtt" ? "integrations" : "diagnostics",
+        c.title + " · " + c.label
+      ]);
+  if (stale) issues.length = 0;
   if (alerts.dataset.key !== JSON.stringify(issues)) {
     alerts.dataset.key = JSON.stringify(issues);
     alerts.replaceChildren(...issues.map(([route, label]) => action(label, "#/" + route)));
@@ -395,6 +402,7 @@ async function route() {
     history.replaceState(null, "", "#/" + currentRoute);
     return false;
   }
+  if (current !== currentRoute) notice.clear();
   if (location.hash && !known.includes(location.hash)) {
     history.replaceState(null, "", "#/dashboard");
     notice.show("That page isn’t available. Showing the dashboard instead.");
@@ -514,7 +522,7 @@ document.addEventListener("visibilitychange", () => {
     else loadCapabilities();
   }
 });
-const startup = readPreference("startup", ["dashboard", "serial", "last"], "dashboard");
+let startup = readPreference("startup", ["dashboard", "serial", "last"], "dashboard");
 const home =
   "#/" +
   (startup === "last"

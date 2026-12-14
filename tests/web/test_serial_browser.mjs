@@ -1114,6 +1114,40 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
       assert.equal(await run(() => document.querySelector("#serial-recent")), null);
     }
   );
+  await check("Expand and fit use available space without transmitting input", async () => {
+    await viewport(1440);
+    const original = await run(() => {
+      const original = [
+        window.__serialTest.posts.length,
+        document.querySelector("#terminal-columns").value,
+        document.querySelector("#terminal-rows").value
+      ];
+      document.querySelector("#console-expand").click();
+      document.querySelector("#terminal-fit").click();
+      return original;
+    });
+    await page.wait("Number(document.querySelector('#terminal-columns').value)>120");
+    const fitted =
+      "(()=>{const h=document.querySelector('#serial-terminal');return h.scrollWidth<=h.clientWidth+1})()";
+    await page.wait(fitted);
+    await viewport(360);
+    await run(() => document.querySelector("#terminal-fit").click());
+    await page.wait("Number(document.querySelector('#terminal-columns').value)<45");
+    await page.wait(fitted);
+    await noOverflow();
+    await viewport(1440);
+    await page.evaluate(
+      "document.querySelector('#terminal-columns').value=" +
+        original[1] +
+        ";document.querySelector('#terminal-rows').value=" +
+        original[2]
+    );
+    await run(() => {
+      document.querySelector(".terminal-size").requestSubmit();
+      document.querySelector("#console-expand").click();
+    });
+    assert.equal(await run(() => window.__serialTest.posts.length), original[0]);
+  });
   await check(
     "Composer keeps the live stream, encoding, history and next draft separate",
     async () => {

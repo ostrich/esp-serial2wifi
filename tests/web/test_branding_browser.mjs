@@ -62,6 +62,22 @@ export async function testBrandingBrowser({ page, run, check, viewport, noOverfl
       assert.equal(await run(() => document.querySelector("#serial-raw-format").value), "text");
       assert.deepEqual(posts, []);
     });
+    await check("Startup preference applies only without a deep link", async () => {
+      await run(() => (location.hash = "#/dashboard"));
+      await page.wait("document.querySelector('.advanced + label select')");
+      await run(() => {
+        const select = document.querySelector(".advanced + label select");
+        select.selectedIndex = 1;
+        select.dispatchEvent(new Event("change"));
+        history.replaceState(null, "", location.pathname);
+      });
+      await reload("document.querySelector('#serial-uart')?.dataset.state==='clean'");
+      await run(() => history.replaceState(null, "", "#/settings"));
+      await reload("document.querySelector('#management-description')?.dataset.state==='clean'");
+      await run(() => (location.hash = "#/serial"));
+      await page.wait("document.querySelector('#serial-uart')?.dataset.state==='clean'");
+      assert.deepEqual(posts, []);
+    });
     const denied = await page.send("Page.addScriptToEvaluateOnNewDocument", {
       source:
         "Object.defineProperty(window,'localStorage',{configurable:true,get(){throw new DOMException('Denied','SecurityError');}});"

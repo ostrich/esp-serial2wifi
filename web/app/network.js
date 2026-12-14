@@ -37,7 +37,8 @@ export function mountNetwork(container, api, notice) {
   transactionState.id = "network-stage";
   transactionState.setAttribute("role", "status");
   const candidates = el("div");
-  recovery.append(transactionState, guidance, candidates);
+  const phase = el("strong");
+  recovery.append(phase, transactionState, guidance, candidates);
   const loadMessage = el("p", "Loading network settings…");
   loadMessage.setAttribute("role", "status");
   const reload = el("button", "Reload saved settings", "quiet");
@@ -124,6 +125,16 @@ export function mountNetwork(container, api, notice) {
   }
   transaction.addEventListener("stage", (event) => {
     recovery.hidden = false;
+    phase.textContent =
+      {
+        applying: "1 of 3 · Save",
+        awaiting_reconnect: "2 of 3 · Reconnect",
+        verifying: "3 of 3 · Verify",
+        connected: "Verified",
+        recovery: "Connection failed",
+        rejected: "Change rejected",
+        unverified: "Check saved settings"
+      }[event.detail.state] || "";
     transactionState.dataset.state = event.detail.state;
     transactionState.textContent = event.detail.message;
     if (activeForm) activeForm.dataset.setupState = event.detail.state;

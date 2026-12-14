@@ -218,6 +218,7 @@ for enabled in (False, True):
     assert ap["description"] == 'A\nB\tC"\\雪'
     assert ap["wifi"]["ssid"] == 'AP"\\雪' and ap["wifi"]["ip"] == "192.168.4.1"
     assert ap["wifi"]["state"] == "ready" and ap["wifi"]["rssi_dbm"] is None
+    assert ap["restart_required"] is False
     assert ap["system"]["uptime_ms"] == 4294967295999
     assert ap["serial"]["target_connected"] is None and ap["serial"]["state"] == "ready"
     assert cases["half-stop"][1]["serial"]["configured_format"] == "8O1.5"

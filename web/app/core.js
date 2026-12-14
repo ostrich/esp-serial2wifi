@@ -401,7 +401,7 @@ export class DraftForm extends EventTarget {
                 ? "Settings rejected. Check the values and try again."
                 : error.kind === "abort"
                   ? "Save cancelled. Your edits are still here."
-                  : "We couldn’t confirm the save. Check saved settings before retrying.",
+                  : "We couldn’t confirm the save. Your edits are still here. Check saved settings before retrying.",
       allowCleanSave = false
     } = {}
   ) {
