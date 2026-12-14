@@ -164,6 +164,8 @@ static void ICACHE_FLASH_ATTR settings(ApiJson *j, const void *data) {
   TEXT(j, "},\"services\":{\"sntp_server\":", cfg->sntp_server);
   RAW(j, ",\"timezone_offset\":");
   apiJsonSigned(j, cfg->timezone_offset);
+  RAW(j, ",\"browser_sync\":");
+  apiJsonBool(j, !cfg->browser_sync_disabled);
   RAW(j, ",\"mdns_enable\":");
   apiJsonBool(j, cfg->mdns_enable);
   TEXT(j, ",\"mdns_name\":", cfg->mdns_servername);
@@ -298,7 +300,7 @@ int ICACHE_FLASH_ATTR apiManagementSave(HttpdConnData *c) {
       char reset[5], isp[5], conn[5], ser[5], swap[6], pullup[6];
     } pins;
     struct {
-      char server[32], zone[5], host[32], heap[6], filter[2], tick[6], date[6];
+      char server[32], zone[5], browser[6], host[32], heap[6], filter[2], tick[6], date[6];
     } services;
   } input;
   if (!os_strcmp(kind, "mqtt")) {
@@ -407,8 +409,15 @@ int ICACHE_FLASH_ATTR apiManagementSave(HttpdConnData *c) {
   } else if (!os_strcmp(kind, "clock")) {
     FIELD("sntp_server", input.services.server);
     FIELD("timezone_offset", input.services.zone);
-    if (!apiForm(c, fields, count))
+    FIELD("browser_sync", input.services.browser);
+    if (!apiFormFields(c, fields, count, 2))
       goto done;
+    if (fields[2].present) {
+      uint8_t enabled;
+      if (!boolean(input.services.browser, &enabled))
+        goto invalid;
+      next->browser_sync_disabled = !enabled;
+    }
     if (!host(input.services.server, true) || !number(input.services.zone, -11, 13, &value))
       goto invalid;
     next->timezone_offset = value;
@@ -497,6 +506,8 @@ int ICACHE_FLASH_ATTR apiBrowserTime(HttpdConnData *c) {
   ApiField field = {"unix_time", stamp, sizeof stamp, 0};
   if (!apiForm(c, &field, 1))
     return HTTPD_CGI_DONE;
+  if (flashConfig.browser_sync_disabled)
+    return apiError(c, 403, "SYNC_DISABLED", "Browser time sync is disabled.");
   // Bound the decimal value before conversion (2020 through 2099 UTC).
   if (os_strlen(stamp) != 10 || os_strcmp(stamp, "1577836800") < 0 ||
       os_strcmp(stamp, "4102444800") >= 0)

@@ -159,6 +159,7 @@
     "services": {
       "sntp_server": "",
       "timezone_offset": 0,
+      "browser_sync": true,
       "mdns_enable": true,
       "mdns_name": "esp-serial2wifi",
       "syslog": {

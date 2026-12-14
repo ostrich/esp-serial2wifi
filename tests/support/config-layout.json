@@ -1,5 +1,5 @@
 {
-  "size": 756,
+  "size": 760,
   "seq": 0,
   "magic": 4,
   "crc": 6,
@@ -43,5 +43,6 @@
   "network_dns1": 740,
   "network_dns2": 744,
   "uart_format_version": 748,
-  "ap_address": 752
+  "ap_address": 752,
+  "browser_sync_disabled": 756
 }

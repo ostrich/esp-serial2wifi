@@ -367,7 +367,8 @@ function success(value) {
   }
   // Seed once per page/boot. Unix seconds already represent UTC in every browser zone.
   const source = value.system.time_source;
-  if (!clockSent && (source === "unsynced" || source === "browser")) {
+  if (value.system.browser_sync === false) clockSent = false;
+  else if (!clockSent && (source === "unsynced" || source === "browser")) {
     clockSent = true;
     api
       .request("/api/v1/time", {
@@ -555,6 +556,10 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 let startup = readPreference("startup", ["dashboard", "serial", "last"], "dashboard");
+document.addEventListener("preferencesimported", () => {
+  theme(readPreference("theme", ["light", "dark"], document.documentElement.dataset.theme));
+  startup = readPreference("startup", ["dashboard", "serial", "last"], startup);
+});
 const home =
   "#/" +
   (startup === "last"

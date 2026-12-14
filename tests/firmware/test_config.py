@@ -134,9 +134,11 @@ int main(void) {
  configDefaults(&actual);
  assert(!memcmp(&actual, &defaults, sizeof actual));
  fixture("current-user","current-password"); assert(configRestore());
+ assert(!flashConfig.browser_sync_disabled);
+ flashConfig.browser_sync_disabled=1;
  assert(flashConfig.ap_address==0); // Zero selects the default AP address.
  flashConfig.ap_address=0xfe071e0a;assert(configSave());memset(&flashConfig,0,sizeof flashConfig);
- assert(configRestore()&&flashConfig.ap_address==0xfe071e0a);
+ assert(configRestore()&&flashConfig.ap_address==0xfe071e0a&&flashConfig.browser_sync_disabled);
  assert(strcmp(flashConfig.mqtt_username,"current-user")==0);
  assert(strcmp(flashConfig.mqtt_password,"current-password")==0);
  for(int boundary=0;boundary<20;boundary++) {

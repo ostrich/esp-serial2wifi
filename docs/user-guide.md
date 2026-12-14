@@ -120,24 +120,28 @@ several devices open. On the dashboard, **Browser preferences → Open on startu
 lets you choose Dashboard, Serial console or Last page. A direct link to a
 specific page takes precedence.
 
-1. Open **Device settings → Configuration export & import** and choose
-   **Export saved configuration**. The JSON file contains saved settings,
-   including Wi-Fi names, IP addresses and usernames. Keep it private.
-   Passwords, custom pages, logs and unsaved edits are excluded.
-2. On the destination, choose the file in the same panel. Expand each section
-   to see the saved and proposed values. The comparison reflects the device
-   when you selected the file. Reselect it to compare again.
-3. Choose **Review changes** to open the section with the proposed values.
-   You can also use **Load from file** in that section. Check the draft,
-   especially GPIO assignments and device-specific names. Enter any required
-   passwords. For a broker without a password, explicitly choose **Clear password**.
-4. Save each section separately. Apply network changes last because they may
-   disconnect you. **Close file** removes the comparison and load buttons.
-   Use **Discard changes** to undo any draft you already loaded.
+1. Open **Device settings → Export & import settings**. Under **Export
+   settings**, choose **Download JSON**. Keep the file private. It contains
+   network names, addresses and usernames. Passwords, custom pages, logs and
+   unsaved edits are excluded.
+2. On the destination, use **Import settings → Choose JSON file**. Expand any
+   changed section to compare saved values with the file. Selecting a file
+   changes nothing on the device. Reselect it to refresh the comparison.
+3. Choose **Load into form** to review the proposed settings. Check GPIO
+   assignments and device names. Enter passwords where required. Save each
+   section separately or choose **Discard changes**. You can also use
+   **Load from file** directly in a section.
+4. For debug UART output, choose **Review in Diagnostics** and select the
+   indicated mode. **Apply browser preferences** saves the theme, startup
+   page preference and serial console preferences in this browser only.
+5. Save Wi-Fi changes last. Saving a profile activates it and may disconnect
+   you. If restoring both profiles, finish with the mode indicated in the
+   comparison.
 
-The file stays in the current tab until you close the file or reload the page.
-Selecting a file or loading a section makes no device changes. An export is
-limited to the settings forms available on that firmware.
+**Close file** removes the comparison and load buttons. Already loaded drafts
+remain until you save or discard them. Reloading the tab clears the file.
+Older files leave settings they omit unchanged. Features absent from the
+destination firmware appear as unavailable.
 
 **Restore defaults** also fills just one section for review. The device supplies
 its own GPIO and identity defaults. The Wi-Fi reset buttons preserve the saved
@@ -229,15 +233,17 @@ Open **Diagnostics** to see the ESP's clock and its source under **Device health
 Each browser displays the same instant in its own time zone, including daylight
 saving time where applicable.
 
-- **Browser sync** works offline, including in access point mode. When you open
-  the interface, the browser sends UTC from your computer or phone. Check that
-  its clock is correct. The ESP keeps time in RAM after you close the page.
+- **Browser sync** is enabled by default and works offline. When you open
+  the interface, the browser supplies UTC from your computer or phone. The
+  ESP keeps time in RAM after you close the page. To disable this, open
+  **Device settings → Time service**, clear **Set time from the browser when
+  this interface opens** and save. This also clears the browser time in RAM.
 - **SNTP** takes priority once the ESP receives network time. Under **Device
   settings → Time service**, enter a reachable time server or leave it blank
-  to use browser time alone.
+  to disable SNTP.
 - **Not synchronized** means the ESP has no time yet. Restarting clears the
-  clock. An open page tries to set it again when it detects the restart.
-  Reload the interface to retry.
+  clock. With browser sync enabled, an open page tries to set it again when
+  it detects the restart. Reload the interface to retry.
 
 The fixed UTC offset under **Time service** applies only to Syslog timestamps
 and time requests from an attached microcontroller. Adjust it manually for

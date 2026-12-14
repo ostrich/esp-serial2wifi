@@ -44,6 +44,7 @@ typedef struct {
   uint32_t network_dns1, network_dns2; // zero = SDK/DHCP defaults; static-IP DNS
   uint8_t uart_format_version;         // record format discriminator; only version 1 is supported
   uint32_t ap_address;                 // zero = 192.168.4.1; AP subnet is /24
+  uint8_t browser_sync_disabled;       // zero keeps browser time enabled on upgrade
 } FlashConfig;
 extern FlashConfig flashConfig;
 

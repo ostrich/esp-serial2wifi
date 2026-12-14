@@ -28,18 +28,21 @@ are `#/network`, `#/serial`, `#/integrations`, `#/diagnostics`, `#/settings`,
 form's loaded state before interacting. A dirty-form departure may ask to discard
 changes; do not bypass that as a default route.
 
-## Device settings → configuration preview
+## Device settings → export and import
 
-Verified 2026-12-13 in the local Chrome 151 headless fixture at 1440 × 900,
+Verified 2026-12-14 in headless Chromium at 1440 × 900 and 360 × 900,
 device scale factor 1. See `tests/web/test_management_browser.mjs`.
 
 Open `#/settings` and wait for `#management-description[data-state=clean]`.
-Expand **Configuration export & import** and select a JSON file in **Preview a
-configuration file**. Wait for the comparison or error in `#configuration`.
-Expand a changed section and choose **Review changes**. Wait for the target
-form to show its draft, including when the route changes to Integrations.
-**Load from file** in the target section also fills that form. **Discard changes** restores its saved
-values. Return to Device settings and choose **Close file** to remove the preview.
+Expand **Export & import settings**. **Download JSON** exports the saved
+settings. For import, choose **Choose JSON file**. The fixture supplies the
+file to `#configuration input[type=file]` directly. Wait for the filename
+and comparison or an error in `#configuration`. Expand a changed section and
+choose **Load into form**. Check the draft in the target form. **Review in
+Diagnostics** opens debug UART output without changing it. **Apply browser
+preferences** writes local preferences immediately. **Discard changes**
+restores saved form values. Return to Device settings and choose **Close
+file** to remove the comparison.
 For a defaults preview, choose **Restore defaults** in a loaded section, then
 discard the draft. These routes need no Save action.
 

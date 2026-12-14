@@ -16,6 +16,8 @@ static uint32_t ICACHE_FLASH_ATTR uptimeSeconds(void) {
 }
 
 void ICACHE_FLASH_ATTR timeServiceInit(void) {
+  if (flashConfig.browser_sync_disabled)
+    browserAtBoot = 0;
   sntp_stop();
   if (flashConfig.sntp_server[0] && sntp_set_timezone(0)) {
     sntp_setservername(0, flashConfig.sntp_server);

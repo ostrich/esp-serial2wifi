@@ -366,6 +366,11 @@ export class Notice {
 
 // Held only in this page. A file never submits a form.
 export const configurationFile = { sections: {} };
+export function importSaved(key) {
+  delete configurationFile.sections[key];
+  configurationFile.changes[key] = ["Saved and verified."];
+  document.dispatchEvent(new Event("importsaved"));
+}
 export function reviewSection(route, key, load = false) {
   configurationFile.target = { route, key, load };
   location.hash = "#/" + route;
@@ -513,6 +518,8 @@ export class DraftForm extends EventTarget {
       const v = { ...values };
       this.prepareImport?.(v);
       this.preview(v);
+      if (!this.dirty && this.section === configurationFile.wifi)
+        this.message.textContent = "The profile matches. Save it to activate this Wi-Fi mode.";
     };
   }
   sectionActions(section, read, label = "Restore defaults") {
@@ -672,10 +679,8 @@ export class DraftForm extends EventTarget {
           ([key, value]) => String(value) === String(this.baseline[key])
         )
       ) {
-        delete configurationFile.sections[this.section];
+        importSaved(this.section);
         this.showImport();
-        configurationFile.changes[this.section] = ["Saved and verified."];
-        this.form.dispatchEvent(new Event("importsaved", { bubbles: true }));
       }
       this.change("saved");
       const description = this.describe(committed);

@@ -1379,8 +1379,41 @@ button.quiet[aria-pressed="true"] {
 #configuration {
   overflow-wrap: anywhere;
 }
-#configuration label {
-  margin-top: 1rem;
+.config-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1.25rem;
+  margin-block: 1rem;
+}
+.config-actions > div {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+}
+.config-actions h3 {
+  margin: 0;
+}
+.config-actions p {
+  margin: 0.5rem 0 1rem;
+}
+.config-actions button {
+  margin-top: auto;
+}
+.config-review.active {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+}
+.config-review.active p {
+  margin: 0;
+}
+#configuration [role="status"]:empty {
+  display: none;
 }
 .update-toolbar {
   margin-block: 1.5rem;

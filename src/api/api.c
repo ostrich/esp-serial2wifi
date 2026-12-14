@@ -220,6 +220,8 @@ static void ICACHE_FLASH_ATTR formatStatus(ApiJson *json, const void *data) {
     apiJsonLiteral(json, "null");
   apiJsonLiteral(json, ",\"time_source\":");
   apiJsonString(json, s->time_source, 10);
+  apiJsonLiteral(json, ",\"browser_sync\":");
+  apiJsonBool(json, !flashConfig.browser_sync_disabled);
   apiJsonLiteral(json, ",\"heap_free_bytes\":");
   apiJsonUnsigned(json, s->heap);
   apiJsonLiteral(json, ",\"reset_reason\":");

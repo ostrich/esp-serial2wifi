@@ -25,6 +25,7 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
       if (path === "/api/v1/status") {
         const data = await (await real(url, options)).json();
         data.serial.boot_id = clock.boot;
+        data.system.browser_sync = state["/api/v1/settings"].services.browser_sync;
         data.system.time_source = clock.time_source;
         data.system.unix_time = clock.unix_time;
         return response(data);
@@ -59,7 +60,11 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
         return response({}, 412);
       config.sequence++;
       if (key === "description") config.identity.description = values.description;
-      else if (key === "mqtt")
+      else if (key === "clock") {
+        config.services.browser_sync = values.browser_sync === "true";
+        config.services.timezone_offset = Number(values.timezone_offset);
+        config.services.sntp_server = values.sntp_server;
+      } else if (key === "mqtt")
         for (const [k, v] of Object.entries(values)) {
           if (k === "password" || k === "password_action") continue;
           config.mqtt[k] = ["port", "timeout", "keepalive"].includes(k)
@@ -118,29 +123,137 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
       });
       assert(!/password|NEVER-EXPORT|sample|sequence/i.test(json));
       const config = JSON.parse(json);
+      assert.equal(config.wifi, "ap");
+      assert.equal(config.sections.clock.browser_sync, true);
+      assert.deepEqual(config.sections.debug, { mode: "off" });
+      const fields = {
+        ap: "ssid security channel hidden address",
+        station: "ssid security bssid dhcp address mask gateway dns1 dns2",
+        identity: "hostname mdns mdns_name",
+        uart: "baud data_bits parity stop_bits",
+        pins: "reset isp conn ser swap rx_pullup",
+        clock: "browser_sync sntp_server timezone_offset",
+        description: "description",
+        syslog: "syslog_host syslog_min_heap syslog_filter syslog_show_tick syslog_show_date",
+        mqtt: "enabled host port client_id username clean_session timeout keepalive",
+        reporting: "enabled topic",
+        slip: "enabled",
+        debug: "mode",
+        browser: "theme startup serial-mode raw-format send-format ending-text ending-hex"
+      };
+      assert.deepEqual(Object.keys(config.sections).sort(), Object.keys(fields).sort());
+      for (const [key, names] of Object.entries(fields))
+        assert.deepEqual(Object.keys(config.sections[key]).sort(), names.split(" ").sort(), key);
       assert.equal(config.sections.uart.baud, 115200);
       assert.equal(config.sections.station.ssid, "demo-router");
       assert.equal(config.sections.mqtt.port, 1883);
       await run(async () => {
         const data = JSON.parse(await window.exported.text());
-        window.compareFile = () => {
+        window.compareFile = (file = data) => {
           const input = document.querySelector("#configuration input"),
             transfer = new DataTransfer();
-          transfer.items.add(new File([JSON.stringify(data)], "settings.json"));
+          transfer.items.add(new File([JSON.stringify(file)], "settings.json"));
           input.files = transfer.files;
           input.dispatchEvent(new Event("change"));
         };
+        window.compareFile();
+      });
+      await page.wait(
+        "document.querySelector('#configuration').textContent.includes('No differences')"
+      );
+      await run(async () => {
+        const data = JSON.parse(await window.exported.text());
+        delete data.sections.clock.browser_sync;
+        delete data.sections.browser;
+        delete data.sections.debug;
+        delete data.wifi;
+        data.sections.clock.timezone_offset = -5;
+        window.compareFile(data);
+      });
+      await page.wait("!!document.querySelector('[data-review=clock]')");
+      await run(() => document.querySelector("[data-review=clock]").click());
+      assert.equal(
+        await run(() => document.querySelector("#management-clock-browser_sync").checked),
+        true
+      );
+      await run(async () => {
+        document.querySelector("#management-clock [data-cancel]").click();
+        const data = JSON.parse(await window.exported.text());
+        const s = data.sections;
+        data.wifi = "station";
+        s.ap.hidden = true;
+        s.identity.mdns = true;
+        s.uart.baud = 9600;
+        s.pins.reset = 4;
+        s.clock.browser_sync = false;
+        s.description.description = "New label";
+        s.syslog.syslog_filter = 4;
+        s.mqtt.port = 1884;
+        s.reporting.enabled = true;
+        s.slip.enabled = true;
+        s.debug.mode = "on1";
+        s.browser["ending-hex"] = "cr";
+        window.compareFile(data);
+      });
+      await page.wait("document.querySelectorAll('#configuration [data-review]').length===13");
+      assert.deepEqual(
+        await run(() =>
+          [...document.querySelectorAll("#configuration [data-review]")]
+            .map((b) => b.dataset.review)
+            .sort()
+        ),
+        Object.keys(fields).sort()
+      );
+      await run(() => {
+        const panel = document.querySelector("#configuration");
+        panel.querySelector("[data-review=clock]").closest("details").open = true;
+        panel.scrollIntoView();
+      });
+      await page.screenshot("settings-import.png");
+      await viewport(360);
+      await noOverflow();
+      await run(() => document.querySelector("#configuration").scrollIntoView());
+      await page.screenshot("settings-import-mobile.png");
+      await viewport(1440);
+      await run(() => document.querySelector("[data-review=station]").click());
+      await page.wait(
+        "document.querySelector('#network-station')?.textContent.includes('activate this Wi-Fi mode')"
+      );
+      assert.equal(await run(() => document.querySelector("#network-station-panel").hidden), false);
+      await run(() => (location.hash = "#/settings"));
+      await page.wait("document.querySelector('#management-description')?.dataset.state==='clean'");
+      await run(() => document.querySelector("[data-review=clock]").click());
+      assert.equal(
+        await run(() => document.querySelector("#management-clock-browser_sync").checked),
+        false
+      );
+      await run(() => {
+        document.querySelector("#management-clock [data-cancel]").click();
+        document.querySelector("[data-review=browser]").click();
+      });
+      assert.equal(await run(() => localStorage.getItem("esp-serial2wifi-ending-hex")), "cr");
+      await run(() => {
+        localStorage.removeItem("esp-serial2wifi-ending-hex");
+        document.querySelector("[data-review=debug]").click();
+      });
+      await page.wait("document.querySelector('[data-mode=on1]')?.closest('details').open");
+      assert.equal(await run(() => window.__managementTest.mode.mode), "off");
+      await run(() => (location.hash = "#/settings"));
+      await page.wait("document.querySelector('#management-description')?.dataset.state==='clean'");
+      await run(async () => {
+        const data = JSON.parse(await window.exported.text());
+        window.compareBad = () => window.compareFile(data);
         data.sections.description.description = "<b>New device</b>";
         data.sections.mqtt.host = "new.example";
         data.sections.clock.timezone_offset = 99;
         data.sections.mqtt.password = "rejected";
-        window.compareFile();
+        window.compareBad();
         delete data.sections.mqtt.password;
       });
       await page.wait(
         "document.querySelector('#configuration').textContent.includes('Cannot compare')"
       );
-      await run(() => window.compareFile());
+      await run(() => window.compareBad());
       await page.wait(
         "document.querySelector('#configuration').textContent.includes('New device')"
       );
@@ -151,7 +264,7 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
       );
       assert.match(
         await run(() => document.querySelector("#configuration").textContent),
-        /Cannot load.*timezone_offset/
+        /Cannot load.*whole-hour offset/
       );
       assert.equal(
         await run(() => document.querySelector("#management-description").dataset.state),
@@ -186,7 +299,7 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
       });
       await page.wait("document.querySelector('#management-description')?.dataset.state==='clean'");
       await run(() => {
-        document.querySelector("#configuration > button:last-child").click();
+        document.querySelector("#configuration .config-review button").click();
         document.querySelector("#configuration").open = false;
       });
       assert.equal(
@@ -515,6 +628,22 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
       assert.equal(await page.evaluate(reading), "Not synchronized");
     }
   );
+  await check("Disabled browser time suppresses synchronization after a restart", async () => {
+    await run(() => (location.hash = "#/settings"));
+    await page.wait("document.querySelector('#management-clock')?.dataset.state==='clean'");
+    await run(() => {
+      const form = document.querySelector("#management-clock");
+      form.elements.browser_sync.click();
+      form.requestSubmit();
+    });
+    await page.wait("document.querySelector('#management-clock').dataset.state==='saved'");
+    await run(() => {
+      window.__managementTest.clock.boot++;
+      document.querySelector("#refresh").click();
+    });
+    await page.wait("!document.querySelector('#refresh').disabled");
+    assert.equal(await run(() => window.__managementTest.clock.posts.length), 2);
+  });
   await page.send("Emulation.setTimezoneOverride", { timezoneId: "" });
   await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: script.identifier });
   await page.send("Page.reload", { ignoreCache: true });

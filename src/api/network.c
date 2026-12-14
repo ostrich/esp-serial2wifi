@@ -99,6 +99,8 @@ static void ICACHE_FLASH_ATTR formatConfig(ApiJson *j, const void *data) {
   apiJsonUnsigned(j, networkSequence);
   apiJsonLiteral(j, ",\"restart_required\":");
   apiJsonBool(j, networkRestartRequired());
+  apiJsonLiteral(j, ",\"saved_mode\":");
+  apiJsonString(j, wifi_get_opmode_default() & 1 ? "station" : "ap", 8);
   apiJsonLiteral(j, ",\"mode\":");
   unsigned mode = wifi_get_opmode() & 3;
   apiJsonString(j,
@@ -163,8 +165,9 @@ int ICACHE_FLASH_ATTR apiNetwork(HttpdConnData *conn) {
   if (!apiRead(conn))
     return HTTPD_CGI_DONE;
   os_memset(&data, 0, sizeof(data));
-  data.haveStation = wifi_station_get_config(&data.station);
-  data.haveAP = wifi_softap_get_config(&data.ap);
+  // Report stored profiles even when the other radio mode is active.
+  data.haveStation = wifi_station_get_config_default(&data.station);
+  data.haveAP = wifi_softap_get_config_default(&data.ap);
   int result = apiResponse(conn, 200, formatConfig, &data);
   os_memset(&data, 0, sizeof(data));
   return result;

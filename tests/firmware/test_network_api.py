@@ -113,6 +113,8 @@ int main(void){
  assert(networkMac("02:11:22:33:44:55",macbytes)&&!networkMac("ff:ff:ff:ff:ff:ff",macbytes));
  setup();used=0;apiError(&connection,422,"QUOTE_TEST","quote\\\"\\\\line\\n雪");assert(code==422&&strstr(output,"\\\"")&&strstr(output,"\\n"));
  setup();assert(request(apiNetwork,NULL)==200);assert(!strstr(output,"SECRET"));assert(strstr(output,"password_configured"));
+ mode=3;assert(request(apiNetwork,NULL)==200&&strstr(output,"\"saved_mode\":\"station\""));
+ mode=2;assert(request(apiNetwork,NULL)==200&&strstr(output,"\"saved_mode\":\"ap\""));
  setup();int before=writes;assert(request(apiNetworkAP,NULL)==405&&writes==before);
  strcpy(guard,"");assert(request(apiNetworkAP,apBody)==415&&writes==before);strcpy(guard,"1");
  connection.getArgs="password=oops";assert(request(apiNetworkAP,apBody)==405&&writes==before);connection.getArgs=NULL;

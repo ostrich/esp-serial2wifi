@@ -16,7 +16,7 @@ import {
   validNetwork,
   validateNetwork
 } from "./network-model.js";
-import { el } from "./core.js";
+import { el, readPreference, savePreference, importSaved } from "./core.js";
 const integer = (v) => Number.isSafeInteger(v),
   object = (v) => v !== null && typeof v === "object",
   text = (v) => typeof v === "string";
@@ -36,6 +36,7 @@ export function validSettings(v) {
     object(v.services) &&
     text(v.services.sntp_server) &&
     integer(v.services.timezone_offset) &&
+    (v.services.browser_sync === undefined || typeof v.services.browser_sync === "boolean") &&
     text(v.services.mdns_name) &&
     typeof v.services.mdns_enable === "boolean" &&
     (v.services.syslog === null || (object(v.services.syslog) && text(v.services.syslog.host)))
@@ -111,7 +112,7 @@ export function validateManagement(kind, v) {
   if (kind === "clock") {
     if ((v.sntp_server && !host(v.sntp_server)) || !max(v.sntp_server, 31))
       e.sntp_server =
-        "Enter a hostname or IP address, or leave blank to turn off time sync. Maximum 31 bytes.";
+        "Enter a hostname or IP address, or leave blank to turn off SNTP. Maximum 31 bytes.";
     if (!number(v.timezone_offset, -11, 13))
       e.timezone_offset = "Use a fixed whole-hour offset from −11 to +13.";
   }
@@ -185,8 +186,9 @@ const definitions = {
   ],
   clock: [
     "Time service",
-    "The browser sets the clock when you open this interface. A reachable SNTP server takes priority. Leave the server blank for browser time only.",
+    "SNTP takes priority when available. Leave the server blank to disable SNTP. Diagnostics uses your browser’s time zone.",
     [
+      ["browser_sync", "Set time from the browser when this interface opens", "checkbox"],
       ["sntp_server", "SNTP server", "text", 31],
       ["timezone_offset", "Syslog and MCU UTC offset (hours, fixed)", "number"]
     ]
@@ -217,14 +219,45 @@ export function managementDraft(kind, c) {
   if (kind === "description") return { description: c.identity.description };
   if (kind === "pins") return c.pins;
   const s = c.services;
-  if (kind === "clock") return { sntp_server: s.sntp_server, timezone_offset: s.timezone_offset };
+  if (kind === "clock")
+    return {
+      browser_sync: s.browser_sync ?? true,
+      sntp_server: s.sntp_server,
+      timezone_offset: s.timezone_offset
+    };
   return Object.fromEntries(Object.entries(s.syslog).map(([k, v]) => ["syslog_" + k, v]));
+}
+const modes = { off: "Off", auto: "Automatic", on0: "UART0 TX", on1: "UART1 TX" };
+const validMode = (v) =>
+  v?.schema === 1 && Object.hasOwn(modes, v.mode) && typeof v.uart_enabled === "boolean";
+const preferences = {
+  theme: ["light", "dark"],
+  startup: ["dashboard", "serial", "last"],
+  "serial-mode": ["terminal", "raw"],
+  "raw-format": ["text", "hex"],
+  "send-format": ["text", "hex"],
+  "ending-text": ["crlf", "cr", "lf", "none"],
+  "ending-hex": ["none", "cr", "lf", "crlf"]
+};
+function browserPreferences() {
+  return Object.fromEntries(
+    Object.entries(preferences).map(([name, choices]) => [
+      name,
+      readPreference(
+        name,
+        choices,
+        name === "theme" ? document.documentElement.dataset.theme : choices[0]
+      )
+    ])
+  );
 }
 // Project only editable fields. Never serialize raw API responses or unsaved drafts.
 const destinations = {
   station: "Network · Join a network",
   ap: "Network · Standalone Wi-Fi",
   identity: "Network · Hostname & discovery",
+  debug: "Diagnostics · Debug UART output",
+  browser: "Browser preferences",
   uart: "Serial console · Serial settings"
 };
 function sectionName(key) {
@@ -238,6 +271,7 @@ async function readConfiguration(api, signal) {
   const settings = await get("settings", validSettings),
     integrations = await get("integrations", validIntegrations),
     serial = await get("serial", validSerial),
+    debug = await get("diagnostics/uart-log", validMode),
     network = await get("network", validNetwork);
   if (
     settings.sequence !== integrations.sequence ||
@@ -267,43 +301,163 @@ async function readConfiguration(api, signal) {
     const v = draftFrom(key, network);
     if (v) pick(key, v, keys);
   }
-  return sections;
+  sections.debug = { mode: debug.mode };
+  sections.browser = browserPreferences();
+  const wifi = network.saved_mode ?? (network.mode === "station_ap" ? "station" : network.mode);
+  return { sections, wifi: sections[wifi]?.ssid ? wifi : undefined };
+}
+function compareConfiguration(data, saved, wifi) {
+  const sections = {},
+    changes = {};
+  if (
+    data.wifi !== undefined &&
+    (!["ap", "station"].includes(data.wifi) || !data.sections[data.wifi]?.ssid)
+  )
+    throw new Error();
+  for (const [key, values] of Object.entries(data.sections)) {
+    if (!Object.keys(saved).includes(key)) {
+      if (!["syslog", "mqtt", "reporting", "ap", "station"].includes(key)) throw new Error();
+      changes[key] = ["Unavailable on this device."];
+      continue;
+    }
+    const old = saved[key];
+    // Earlier exports don't specify a browser time policy.
+    if (key === "clock" && object(values) && !Object.hasOwn(values, "browser_sync"))
+      values.browser_sync = old.browser_sync;
+    if (
+      !object(values) ||
+      Array.isArray(values) ||
+      Object.keys(values).length !== Object.keys(old).length
+    )
+      throw new Error();
+    const lines = [];
+    if (key === data.wifi && wifi !== key)
+      lines.push(["Wi-Fi mode", destinations[wifi] || "Unavailable", destinations[key]]);
+    const display = (v) =>
+      key === "debug"
+        ? (modes[v] ?? v)
+        : typeof v === "boolean"
+          ? v
+            ? "Yes"
+            : "No"
+          : v === ""
+            ? "Blank"
+            : String(v);
+    for (const [name, before] of Object.entries(old)) {
+      const after = values[name];
+      if (
+        !Object.hasOwn(values, name) ||
+        typeof before !== typeof after ||
+        (typeof after === "number" && !integer(after)) ||
+        (text(after) && /[\x00-\x1f\x7f]/.test(after))
+      )
+        throw new Error();
+      if (before !== after)
+        lines.push([
+          definitions[key]?.[2].find((f) => f[0] === name)?.[1] ||
+            { ssid: "SSID", bssid: "BSSID", dhcp: "DHCP", mdns: "mDNS", baud: "Baud rate" }[name] ||
+            name.replace(/[_-]/g, " ").replace(/^./, (c) => c.toUpperCase()),
+          display(before),
+          display(after)
+        ]);
+    }
+    if (lines.length) {
+      const draft = { ...values, password_action: "keep", password: "" };
+      let errors;
+      if (key === "browser")
+        errors = Object.fromEntries(
+          Object.entries(values).filter(([k, v]) => !preferences[k].includes(v))
+        );
+      else if (key === "debug") errors = Object.hasOwn(modes, values.mode) ? {} : { mode: true };
+      else if (key === "uart")
+        errors = validateUART({ ...values, data_bits: String(values.data_bits) });
+      else
+        errors = networkFields[key] ? validateNetwork(key, draft) : validateManagement(key, draft);
+      if (Object.keys(errors).length)
+        lines.unshift(
+          "Cannot load. " + (Object.values(errors).find(text) || "Check the values in the file.")
+        );
+      else sections[key] = values;
+      changes[key] = lines;
+    }
+  }
+  return { sections, changes };
 }
 function configurationTools(api, forms, signal) {
   const panel = el("details", "", "management-options"),
-    save = el("button", "Export saved configuration", "quiet"),
+    actions = el("div", "", "config-actions"),
+    save = el("button", "Download JSON", "quiet"),
+    choose = el("button", "Choose JSON file", "quiet"),
     file = el("input"),
-    label = el("label", "Preview a configuration file"),
+    heading = el("div", "", "config-review"),
     status = el("p"),
+    exported = el("p"),
     preview = el("div"),
     clear = el("button", "Close file", "quiet");
   panel.id = "configuration";
-  status.setAttribute("role", "status");
+  heading.append(status, clear);
+  for (const message of [status, exported]) message.setAttribute("role", "status");
   file.type = "file";
-  file.accept = ".json";
-  label.append(file);
+  file.accept = ".json,application/json";
+  file.hidden = true;
+  choose.onclick = () => file.click();
+  for (const [title, description, button] of [
+    ["Export settings", "Download saved device settings and this browser’s preferences.", save],
+    [
+      "Import settings",
+      "Compare a file with current settings. You choose which sections to save.",
+      choose
+    ]
+  ]) {
+    const block = el("div");
+    block.append(el("h3", title), el("p", description), button);
+    actions.append(block);
+  }
   panel.append(
-    el("summary", "Configuration export & import"),
+    el("summary", "Export & import settings"),
+    actions,
+    file,
     el(
       "p",
-      "The JSON file includes network names, addresses and usernames. Passwords are excluded. Keep the file private."
+      "Keep this file private. It includes Wi-Fi names, addresses and usernames. Passwords are excluded.",
+      "field-hint"
     ),
-    save,
-    label,
-    status,
-    preview,
-    clear
+    exported,
+    heading,
+    preview
   );
   function show() {
     const { changes } = configurationFile;
     preview.replaceChildren();
     clear.hidden = !changes;
+    heading.classList.toggle("active", !!changes);
     if (changes) {
       panel.open = true;
+      const count = Object.keys(configurationFile.sections).length;
       status.textContent =
-        Object.keys(configurationFile.sections).length +
-        " sections available. Review each draft before saving. Enter passwords as needed. Save network changes last.";
-      const network = (k) => Number(Boolean(networkFields[k]));
+        configurationFile.name +
+        " · " +
+        (count
+          ? count + (count === 1 ? " section ready to import" : " sections ready to import")
+          : "No changes left to import");
+      if (count)
+        preview.append(
+          el(
+            "p",
+            "Expand a section to compare values. Save each section separately and enter passwords as needed."
+          )
+        );
+      const wifi = configurationFile.wifi;
+      if (wifi && (configurationFile.sections.station || configurationFile.sections.ap))
+        preview.append(
+          el(
+            "p",
+            "Wi-Fi changes can disconnect you. To restore the saved mode, " +
+              (wifi === "ap" ? "switch to standalone Wi-Fi last." : "join the Wi-Fi network last.")
+          )
+        );
+      const network = (k) =>
+        k === wifi ? 3 : k === "ap" || k === "station" ? 2 : k === "identity" ? 1 : 0;
       for (const [key, lines] of Object.entries(changes).sort(
         ([a], [b]) => network(a) - network(b)
       )) {
@@ -313,7 +467,9 @@ function configurationTools(api, forms, signal) {
             "summary",
             sectionName(key) +
               " · " +
-              (typeof lines[0] === "string" ? lines[0] : lines.length + " changed")
+              (typeof lines[0] === "string"
+                ? lines[0]
+                : lines.length + (lines.length === 1 ? " change" : " changes"))
           )
         );
         const table = el("table", "", "pin-table"),
@@ -328,14 +484,41 @@ function configurationTools(api, forms, signal) {
           }
         if (table.rows.length > 1) group.append(table);
         if (configurationFile.sections[key]) {
-          const review = el("button", "Review changes", "quiet");
+          const review = el(
+            "button",
+            key === "browser"
+              ? "Apply browser preferences"
+              : key === "debug"
+                ? "Review in Diagnostics"
+                : "Load into form",
+            "quiet"
+          );
           review.dataset.review = key;
           review.onclick = () => {
+            if (key === "browser") {
+              for (const [name, value] of Object.entries(configurationFile.sections.browser)) {
+                savePreference(name, value);
+                if (readPreference(name, preferences[name], null) !== value) {
+                  status.textContent =
+                    "Couldn’t save all preferences. Check browser storage permissions.";
+                  return;
+                }
+              }
+              document.dispatchEvent(new Event("preferencesimported"));
+              importSaved(key);
+              return;
+            }
             const local = forms.find((f) => f.section === key);
             if (local) local.reveal(true);
             else
               reviewSection(
-                networkFields[key] ? "network" : key === "uart" ? "serial" : "integrations",
+                key === "debug"
+                  ? "diagnostics"
+                  : networkFields[key]
+                    ? "network"
+                    : key === "uart"
+                      ? "serial"
+                      : "integrations",
                 key,
                 true
               );
@@ -351,20 +534,27 @@ function configurationTools(api, forms, signal) {
   show();
   function forget() {
     configurationFile.sections = {};
-    configurationFile.changes = null;
+    configurationFile.changes =
+      configurationFile.target =
+      configurationFile.name =
+      configurationFile.wifi =
+        null;
     file.value = "";
     show();
   }
   clear.onclick = forget;
   async function run(importing) {
     const selected = file.files[0];
+    if (importing && !selected) return;
+    exported.textContent = "";
     if (importing) forget();
-    save.disabled = file.disabled = clear.disabled = true;
+    save.disabled = choose.disabled = file.disabled = clear.disabled = true;
+    const progress = importing ? status : exported;
     try {
-      status.textContent = "Reading saved settings…";
+      progress.textContent = "Reading saved settings…";
       let data;
       if (importing) {
-        if (!selected || selected.size > 16384) throw new Error();
+        if (selected.size > 16384) throw new Error();
         data = JSON.parse(await selected.text());
         if (
           data?.format !== "esp-serial2wifi/1" ||
@@ -373,80 +563,34 @@ function configurationTools(api, forms, signal) {
         )
           throw new Error();
       }
-      const saved = await readConfiguration(api, signal);
+      const { sections: saved, wifi } = await readConfiguration(api, signal);
       if (signal.aborted) return;
       if (!importing) {
         if (!saved.station?.ssid) delete saved.station;
         download(
-          JSON.stringify({ format: "esp-serial2wifi/1", sections: saved }, null, 2),
+          JSON.stringify({ format: "esp-serial2wifi/1", wifi, sections: saved }, null, 2),
           "esp-serial2wifi.json",
           "application/json"
         );
-        status.textContent = "Saved settings exported.";
+        exported.textContent = "Download started for esp-serial2wifi.json.";
         return;
       }
-      const sections = {},
-        changes = {};
-      for (const [key, values] of Object.entries(data.sections)) {
-        if (!Object.keys(saved).includes(key)) {
-          if (!["syslog", "mqtt", "reporting", "ap", "station"].includes(key)) throw new Error();
-          changes[key] = ["Unavailable on this device."];
-          continue;
-        }
-        const old = saved[key];
-        if (
-          !object(values) ||
-          Array.isArray(values) ||
-          Object.keys(values).length !== Object.keys(old).length
-        )
-          throw new Error();
-        const lines = [];
-        for (const [name, before] of Object.entries(old)) {
-          const after = values[name];
-          if (
-            typeof before !== typeof after ||
-            (typeof after === "number" && !integer(after)) ||
-            (text(after) && /[\x00-\x1f\x7f]/.test(after))
-          )
-            throw new Error();
-          if (before !== after)
-            lines.push([
-              definitions[key]?.[2].find((f) => f[0] === name)?.[1] ||
-                { ssid: "SSID", bssid: "BSSID", dhcp: "DHCP", mdns: "mDNS", baud: "Baud rate" }[
-                  name
-                ] ||
-                name.replaceAll("_", " "),
-              JSON.stringify(before),
-              JSON.stringify(after)
-            ]);
-        }
-        if (lines.length) {
-          const draft = { ...values, password_action: "keep", password: "" };
-          const errors =
-            key === "uart"
-              ? validateUART({ ...values, data_bits: String(values.data_bits) })
-              : networkFields[key]
-                ? validateNetwork(key, draft)
-                : validateManagement(key, draft);
-          if (Object.keys(errors).length)
-            lines.unshift("Cannot load. Check " + Object.keys(errors).join(", ") + ".");
-          else sections[key] = values;
-          changes[key] = lines;
-        }
-      }
+      const { sections, changes } = compareConfiguration(data, saved, wifi);
       if (!Object.keys(changes).length)
-        status.textContent = "No differences in supported sections.";
+        status.textContent = selected.name + " · No differences in supported sections.";
       else {
+        configurationFile.wifi = data.wifi;
+        configurationFile.name = selected.name;
         configurationFile.sections = sections;
         configurationFile.changes = changes;
         show();
       }
     } catch {
-      status.textContent = importing
+      progress.textContent = importing
         ? "Cannot compare this file. Check the format and device connection."
         : "Couldn’t export settings. Check the device and retry.";
     } finally {
-      save.disabled = file.disabled = clear.disabled = false;
+      save.disabled = choose.disabled = file.disabled = clear.disabled = false;
     }
   }
   save.onclick = () => run(false);
@@ -864,7 +1008,7 @@ export function mountManagement(container, api, notice, kind = "settings") {
               case "pins":
                 return v.swap ? "RX 13 / TX 15" : "RX 3 / TX 1";
               case "clock":
-                return v.sntp_server || "Browser only";
+                return v.sntp_server || (v.browser_sync ? "Browser only" : "Off");
               case "syslog":
                 return v.syslog_host || "Off";
               case "mqtt":
@@ -1263,10 +1407,6 @@ function mountDiagnostics(container, api, notice) {
     logGroup,
     panels
   );
-  const validMode = (v) =>
-    v?.schema === 1 &&
-    ["auto", "off", "on0", "on1"].includes(v.mode) &&
-    typeof v.uart_enabled === "boolean";
   function showMode(value) {
     for (const b of modeButtons) {
       b.setAttribute("aria-pressed", String(b.dataset.mode === value.mode));
@@ -1296,12 +1436,7 @@ function mountDiagnostics(container, api, notice) {
       if (modeController === own) modeController = null;
     }
   }
-  for (const [value, label] of [
-    ["off", "Off"],
-    ["auto", "Automatic"],
-    ["on0", "UART0 TX"],
-    ["on1", "UART1 TX"]
-  ]) {
+  for (const [value, label] of Object.entries(modes)) {
     const button = el("button", label, "quiet");
     button.type = "button";
     button.dataset.mode = value;
@@ -1339,7 +1474,13 @@ function mountDiagnostics(container, api, notice) {
         });
         if (checked.mode !== saved.mode || checked.mode !== value)
           throw new Error("Mode not verified");
-        if (!destroyed) showMode(checked);
+        if (!destroyed) {
+          showMode(checked);
+          if (configurationFile.sections.debug?.mode === value) {
+            importSaved("debug");
+            importHint.remove();
+          }
+        }
       } catch (_) {
         if (!destroyed)
           modeState.textContent =
@@ -1349,6 +1490,19 @@ function mountDiagnostics(container, api, notice) {
         if (modeController === own) modeController = null;
       }
     });
+  }
+  const importHint = el("p"),
+    proposed = configurationFile.sections.debug?.mode;
+  if (proposed) {
+    importHint.textContent =
+      "Select " + modes[proposed] + " below to apply the setting from the file.";
+    modeGroup.append(importHint);
+    if (configurationFile.target?.key === "debug") {
+      configurationFile.target = null;
+      modeGroup.open = true;
+      modeGroup.firstChild.focus();
+      modeGroup.scrollIntoView();
+    }
   }
   modeGroup.append(modeActions, modeState);
   exportButton.addEventListener("click", () => {

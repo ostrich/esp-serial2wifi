@@ -121,6 +121,17 @@ int main(void){
  assert(request("clock","sntp_server=&timezone_offset=3")==200);apply(NULL);
  assert(timeServiceUtc(&source)==1810000000&&!strcmp(source,"browser"));
  assert(timeServiceLocal()==1810000000+3*3600);
+ assert(request("clock","sntp_server=time.example&timezone_offset=0&browser_sync=no")==422);
+ assert(request("clock","sntp_server=time.example&timezone_offset=0&browser_sync=false")==200);apply(NULL);
+ assert(request("settings",NULL)==200&&strstr(output,"\"browser_sync\":false"));
+ networkTime=0;
+ assert(!timeServiceUtc(NULL)&&request("time","unix_time=1810000000")==403);
+ networkTime=1900000000;
+ assert(timeServiceUtc(NULL)==networkTime);
+ assert(request("clock","sntp_server=&timezone_offset=0")==200);apply(NULL);
+ assert(flashConfig.browser_sync_disabled);
+ assert(request("clock","sntp_server=&timezone_offset=0&browser_sync=true")==200);apply(NULL);
+ assert(!timeServiceUtc(NULL)&&request("time","unix_time=1810000000")==200);
 #ifdef SYSLOG
  assert(request("syslog","syslog_host=logs.example:514&syslog_min_heap=8192&syslog_filter=9&syslog_show_tick=true&syslog_show_date=false")==422);
  assert(request("syslog","syslog_host=logs.example:514&syslog_min_heap=8192&syslog_filter=6&syslog_show_tick=true&syslog_show_date=false")==200);apply(NULL);

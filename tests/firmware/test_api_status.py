@@ -222,6 +222,7 @@ for enabled in (False, True):
     assert ap["wifi"]["ssid"] == 'AP"\\雪' and ap["wifi"]["ip"] == "192.168.4.1"
     assert ap["wifi"]["state"] == "ready" and ap["wifi"]["rssi_dbm"] is None
     assert ap["restart_required"] is False
+    assert ap["system"]["browser_sync"] is True
     assert ap["system"]["unix_time"] is None and ap["system"]["time_source"] == "unsynced"
     assert cases["station"][1]["system"]["unix_time"] == 1800000000
     assert cases["station"][1]["system"]["time_source"] == "browser"
