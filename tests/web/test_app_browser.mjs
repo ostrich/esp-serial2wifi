@@ -378,10 +378,16 @@ try {
           await run(() => document.querySelector("#connection").dataset.state),
           "connected"
         );
+        await run(() => (location.hash = "#/diagnostics"));
+        await page.wait(
+          "document.querySelector('.health-advice')?.textContent.includes('Check the saved Wi-Fi password')"
+        );
         await scenario("normal");
         await refresh();
+        await page.wait("document.querySelector('.health-advice').textContent===''");
+        await run(() => (location.hash = "#/dashboard"));
         await page.wait(
-          "document.querySelector('[data-card=wifi] [data-part=badge]').textContent==='Access point ready'"
+          "document.querySelector('[data-card=wifi] [data-part=badge]')?.textContent==='Access point ready'"
         );
       }
     );

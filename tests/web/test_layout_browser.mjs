@@ -87,18 +87,37 @@ const inspect = () => {
       )
         overlap.push(["brand", describe(button)]);
     }
-  const exp = document.querySelector("#diagnostics-export"),
-    heading = document.querySelector("#diagnostics-log-heading"),
-    actions = document.querySelector("#diagnostics-log-actions"),
-    log = document.querySelector("#diagnostics-log");
+  const heading = document.querySelector("#diagnostics-log-heading"),
+    log = document.querySelector("#diagnostics-log"),
+    panels = document.querySelector(".disclosures");
   const diagnosticsSpacing = !!(
-    exp &&
     heading &&
-    actions &&
-    log &&
-    (heading.getBoundingClientRect().top - exp.getBoundingClientRect().bottom < 20 ||
-      log.getBoundingClientRect().top - actions.getBoundingClientRect().bottom < 20)
+    (heading.getBoundingClientRect().bottom >= log.getBoundingClientRect().top ||
+      panels.getBoundingClientRect().top - log.getBoundingClientRect().bottom < 12)
   );
+  const inconsistent = [];
+  for (const row of document.querySelectorAll(
+    "#view>details,.disclosures>details,.serial-tools>details,.management-forms>section:has(>details:first-child),.network-identity"
+  )) {
+    if (!visible(row)) continue;
+    const summary = row.querySelector("summary"),
+      style = getComputedStyle(summary),
+      rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    if (
+      parseFloat(getComputedStyle(row).borderTopWidth) !== 1 ||
+      parseFloat(style.paddingTop) !== 0.875 * rem ||
+      style.paddingTop !== style.paddingBottom ||
+      summary.getBoundingClientRect().height < 43
+    )
+      inconsistent.push(describe(summary));
+    const prev = row.previousElementSibling;
+    if (
+      prev?.matches("details,section:has(>details:first-child)") &&
+      visible(prev) &&
+      Math.abs(row.getBoundingClientRect().top - prev.getBoundingClientRect().bottom) > 1
+    )
+      inconsistent.push(describe(row));
+  }
   return {
     overflow:
       document.documentElement.scrollWidth > innerWidth ||
@@ -107,7 +126,8 @@ const inspect = () => {
     small,
     dividerOverlap,
     updateDividerOverlap,
-    diagnosticsSpacing
+    diagnosticsSpacing,
+    inconsistent
   };
 };
 try {
@@ -169,6 +189,7 @@ try {
         assert.deepEqual(result.small, [], JSON.stringify(results.at(-1)));
         assert.equal(result.dividerOverlap, false, JSON.stringify(results.at(-1)));
         assert.equal(result.updateDividerOverlap, false, JSON.stringify(results.at(-1)));
+        assert.deepEqual(result.inconsistent, [], JSON.stringify(results.at(-1)));
         assert.equal(result.diagnosticsSpacing, false, JSON.stringify(results.at(-1)));
       }
     }

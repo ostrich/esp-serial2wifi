@@ -64,8 +64,8 @@ for (const change of [
 const invalidCaps = structuredClone(caps);
 invalidCaps.features.ota = true;
 assert.equal(validCapabilities(invalidCaps), false);
-assert.equal(uptime(0), "0s");
-assert.equal(uptime(90061000), "1d 1h 1m");
+assert.equal(uptime(0), "0 sec");
+assert.equal(uptime(90061000), "1 d 1 h 1 min");
 assert.equal(uptime(null), "Not reported");
 let native = 0;
 for (const file of ["full-results.json", "minimal-results.json"]) {

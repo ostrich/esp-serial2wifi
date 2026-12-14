@@ -563,14 +563,119 @@ input[aria-invalid="true"] {
 .health-meta {
   font-family: ui-monospace, monospace;
 }
-.advanced {
-  margin-top: 1.25rem;
-}
-.advanced > summary {
+/* Top-level rows share a single leading rule. Embedded options sit inside their parent. */
+#view summary {
   min-height: 2.75rem;
-  padding: 0.6rem 0;
-  color: var(--action);
+  padding-block: 0.875rem;
+  font-weight: 600;
   cursor: pointer;
+  overflow-wrap: anywhere;
+}
+#view details[open] {
+  padding-bottom: 1rem;
+}
+#view details > :last-child {
+  margin-bottom: 0;
+}
+#view details > summary + p {
+  margin-top: 0;
+}
+#view :is(details details, .network-advanced, [id^="integration-"] > details) {
+  padding-inline-start: 1rem;
+  max-width: 100%;
+}
+#view :is(details details, .network-advanced, [id^="integration-"] > details) > summary {
+  padding-block: 0.625rem;
+}
+#view > details,
+.serial-tools > details,
+.management-forms > section,
+.network-identity {
+  max-width: 52rem;
+  border-top: 1px solid var(--line);
+}
+#view .management-forms > section:has(> details:first-child),
+#view .network-identity:not([open]) {
+  padding-block: 0;
+}
+#view .network-identity {
+  padding-top: 0;
+}
+#view p:empty {
+  display: none;
+}
+.health-readings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 1rem;
+  margin: 0 0 1.25rem;
+  padding-block: 1rem;
+  border-block: 1px solid var(--line);
+}
+.health-readings dt {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.health-readings dd {
+  margin: 0.25rem 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 48rem) {
+  .health-readings {
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
+  }
+  .health-readings div {
+    display: grid;
+    grid-template-columns: 42% minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  .health-readings dd {
+    margin: 0;
+  }
+}
+.health-advice:not(:empty),
+#diagnostics-serial-health:not(:empty) {
+  border-inline-start: 3px solid var(--warning);
+  padding-inline-start: 1rem;
+}
+#diagnostics-log-actions {
+  max-width: none;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+.disclosures > details {
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 48rem) {
+  #diagnostics-log-actions input[type="search"] {
+    flex-basis: 100%;
+  }
+  #diagnostics-log-actions button {
+    flex: auto;
+  }
+}
+#diagnostics-log-actions input {
+  flex: 1 1 13rem;
+  min-width: 0;
+}
+#diagnostics-log-actions button {
+  padding-inline: 0.75rem;
+}
+#diagnostics-log {
+  margin-block: 0.75rem 1.25rem;
+  height: 34vh;
+}
+#diagnostics-log-heading {
+  margin: 1.5rem 0 0.375rem;
+}
+#diagnostics-log-heading + p {
+  margin-top: 0;
+  color: var(--muted);
+}
+#diagnostics-serial-health:empty {
+  display: none;
 }
 summary:focus-visible,
 .action:focus-visible {
@@ -925,26 +1030,6 @@ button.quiet[aria-pressed="true"] {
 #network-forms > [role="tabpanel"] > h3 {
   margin-top: 0;
 }
-.network-advanced {
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-}
-.network-advanced summary,
-.network-identity > summary {
-  cursor: pointer;
-  min-height: 2.75rem;
-  align-content: center;
-  font-weight: 500;
-}
-.network-advanced[open] summary {
-  margin-bottom: 0.75rem;
-}
-.network-identity {
-  padding-block: 1rem;
-}
-.network-identity form {
-  margin-bottom: 1rem;
-}
 .scan-list button > strong,
 .scan-list button > span,
 .scan-list button > small {
@@ -1024,7 +1109,6 @@ button.quiet[aria-pressed="true"] {
 }
 .network-advanced {
   margin-block: 0.75rem;
-  padding-block: 0.25rem;
 }
 #network-ap > .form-field,
 #network-station > .form-field {
@@ -1078,22 +1162,6 @@ button.quiet[aria-pressed="true"] {
 .serial-tools {
   max-width: 52rem;
   margin-top: 0.75rem;
-}
-.serial-disclosure {
-  border-top: 1px solid var(--line);
-  padding-block: 0.25rem;
-}
-.serial-disclosure > summary {
-  cursor: pointer;
-  padding-block: 0.85rem;
-  min-height: 2.75rem;
-  font-weight: 600;
-}
-.serial-disclosure[open] {
-  padding-bottom: 1.25rem;
-}
-.serial-disclosure[open] > summary {
-  margin-bottom: 0.65rem;
 }
 .serial-disclosure > form {
   max-width: 42rem;
@@ -1227,28 +1295,12 @@ button.quiet[aria-pressed="true"] {
 .management-forms .check-field [data-error] {
   grid-column: 1/-1;
 }
-.integration-settings > summary,
-.management-options > summary {
-  padding-block: 0.65rem;
-  min-height: 2.75rem;
-  font-weight: 600;
-}
-.integration-settings[open] > summary {
-  margin-bottom: 0.5rem;
-}
 #configuration {
   overflow-wrap: anywhere;
 }
 #configuration label {
   margin-top: 1rem;
 }
-.management-options {
-  margin-block: 1rem;
-}
-.management-options[open] {
-  padding-bottom: 0.5rem;
-}
-
 .update-toolbar {
   margin-block: 1.5rem;
 }
@@ -1267,17 +1319,12 @@ button.quiet[aria-pressed="true"] {
 }
 #serial-raw-format {
   max-width: 16rem;
-  margin-bottom: 1rem;
 }
 
 .terminal-options > :last-child,
 #terminal-unix > p:last-child {
   margin-bottom: 0;
 }
-.terminal-options > .management-options[open] {
-  padding-bottom: 0;
-}
-
 .upload-confirm.firmware-confirm {
   margin-bottom: 0.5rem;
 }

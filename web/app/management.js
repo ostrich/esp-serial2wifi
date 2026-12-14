@@ -4,6 +4,7 @@ import {
   serialErrorSummary,
   uptime,
   bytes,
+  wifiStatus,
   resets,
   signalText
 } from "./status.js";
@@ -1084,7 +1085,6 @@ function mountDiagnostics(container, api, notice) {
   let snapshot = null,
     caps = null,
     serialReport = null,
-    seenAt = 0,
     destroyed = false,
     paused = false,
     timer = null,
@@ -1095,12 +1095,31 @@ function mountDiagnostics(container, api, notice) {
     modeStarted = false,
     modeBusy = false;
   const modeButtons = [];
-  const fields = el("dl", "", "details"),
-    hint = el("p"),
-    age = el("p", "Waiting for device status…");
-  age.id = "diagnostics-age";
-
-  const exportButton = el("button", "Download redacted diagnostics", "quiet");
+  const overview = el("dl", "", "health-readings"),
+    hint = el("div", "", "health-advice");
+  overview.id = "diagnostics-health";
+  const readings = [];
+  for (const name of ["Wi-Fi", "Serial bridge", "Serial errors", "Uptime", "Free memory"]) {
+    const row = el("div"),
+      value = el("dd", "Checking…");
+    row.append(el("dt", name), value);
+    overview.append(row);
+    readings.push(value);
+  }
+  function details(title) {
+    const panel = el("details"),
+      list = el("dl", "", "details");
+    panel.append(el("summary", title), list);
+    return {
+      panel,
+      show(rows) {
+        list.replaceChildren();
+        for (const [label, value] of rows)
+          list.append(el("dt", label), el("dd", value ?? "Not reported"));
+      }
+    };
+  }
+  const exportButton = el("button", "Download report");
   exportButton.type = "button";
   exportButton.disabled = true;
   exportButton.id = "diagnostics-export";
@@ -1111,9 +1130,9 @@ function mountDiagnostics(container, api, notice) {
   pre.setAttribute("aria-label", "Device debug log");
   const logState = el("p", "Waiting for a device response…");
   logState.setAttribute("role", "status");
-  const pause = el("button", "Pause debug log", "quiet");
+  const pause = el("button", "Pause", "quiet");
   pause.type = "button";
-  const copyButton = el("button", "Copy visible log", "quiet");
+  const copyButton = el("button", "Copy", "quiet");
   copyButton.type = "button";
   const serialState = el("p");
   serialState.id = "diagnostics-serial-health";
@@ -1136,8 +1155,8 @@ function mountDiagnostics(container, api, notice) {
   addresses.type = "checkbox";
   addresses.id = "diagnostics-addresses";
   label.append(addresses, " Include IP and MAC addresses");
-  exportActions.append(exportButton, label);
-  const logHeading = el("h2", "Device debug log");
+  exportActions.append(label, exportButton);
+  const logHeading = el("h2", "Device log");
   logHeading.id = "diagnostics-log-heading";
   const logActions = el("div", "", "form-actions management-toolbar");
   logActions.id = "diagnostics-log-actions";
@@ -1145,7 +1164,7 @@ function mountDiagnostics(container, api, notice) {
     follow = el("button", "Follow", "quiet"),
     clear = el("button", "Clear view", "quiet");
   search.type = "search";
-  search.placeholder = "Filter log";
+  search.placeholder = "Filter messages";
   search.setAttribute("aria-label", "Filter log");
   let following = true;
   function setFollowing(on) {
@@ -1181,41 +1200,52 @@ function mountDiagnostics(container, api, notice) {
     draw();
   };
   logActions.append(search, pause, follow, clear, copyButton);
-  const system = el("details", "", "management-options"),
-    network = el("details", "", "management-options"),
-    networkInfo = el("dl", "", "details"),
-    overview = el("strong");
-  system.append(el("summary", "System, firmware & features"), fields);
-  network.append(el("summary", "Wi-Fi & serial connection"), networkInfo);
-  container.replaceChildren(
+  const network = details("Network details"),
+    system = details("System and firmware"),
+    features = details("Supported features"),
+    reportPanel = el("details"),
+    modeGroup = el("details"),
+    panels = el("div", "", "disclosures"),
+    modeActions = el("div", "", "form-actions"),
+    modeState = el("p", "Checking debug output…");
+  modeState.setAttribute("role", "status");
+  modeGroup.append(
+    el("summary", "Debug UART output"),
     el(
       "p",
-      "View device status and recent debug messages. Download diagnostics to save the status details without passwords or log messages."
+      "Choose where the ESP sends debug messages. Automatic follows Wi-Fi status. UART0 shares the serial connection to the attached device. UART1 uses GPIO2."
+    )
+  );
+  reportPanel.append(
+    el("summary", "Export diagnostics"),
+    el(
+      "p",
+      "The JSON report includes device status, firmware details and serial error counts. It excludes passwords, network names and log messages."
     ),
-    overview,
-    serialState,
-    hint,
-    age,
-    exportActions,
-    errorDetails,
-    network,
-    system,
+    exportActions
+  );
+  panels.append(errorDetails, network.panel, system.panel, features.panel, modeGroup, reportPanel);
+  const logGroup = el("section");
+  logGroup.setAttribute("aria-labelledby", logHeading.id);
+  logGroup.append(
     logHeading,
-    el("p", "Check the log for passwords or other private details before sharing it."),
+    el("p", "Recent debug messages from the ESP."),
     logActions,
+    el(
+      "p",
+      "Only visible messages are copied or downloaded. Check for passwords before sharing.",
+      "field-hint"
+    ),
     pre,
     logState
   );
-  const modeGroup = el("section"),
-    modeActions = el("div", "", "form-actions"),
-    modeState = el("p", "Loading debug UART mode…");
-  modeState.setAttribute("role", "status");
-  modeGroup.append(
-    el("h2", "Debug UART output"),
-    el(
-      "p",
-      "Off keeps debug messages away from the attached console. Automatic follows Wi-Fi state; UART0 shares the target TX pin. UART1 uses GPIO2."
-    )
+  container.replaceChildren(
+    el("h2", "Device health"),
+    overview,
+    serialState,
+    hint,
+    logGroup,
+    panels
   );
   const validMode = (v) =>
     v?.schema === 1 &&
@@ -1226,11 +1256,9 @@ function mountDiagnostics(container, api, notice) {
       b.setAttribute("aria-pressed", String(b.dataset.mode === value.mode));
       b.disabled = false;
     }
-    modeState.textContent =
-      "Saved mode: " +
-      value.mode +
-      ". UART debug output is " +
-      (value.uart_enabled ? "active." : "off.");
+    const selected = modeButtons.find((b) => b.dataset.mode === value.mode);
+    modeState.textContent = "Debug output is " + (value.uart_enabled ? "active." : "off.");
+    modeGroup.firstChild.textContent = "Debug UART output · " + selected.textContent;
   }
   async function loadMode() {
     if (destroyed || modeController || modeBusy) return;
@@ -1306,7 +1334,6 @@ function mountDiagnostics(container, api, notice) {
     });
   }
   modeGroup.append(modeActions, modeState);
-  container.append(modeGroup);
   exportButton.addEventListener("click", () => {
     if (snapshot)
       download(
@@ -1320,7 +1347,7 @@ function mountDiagnostics(container, api, notice) {
       );
   });
   copyButton.addEventListener("click", async () => notice.show(await copy(pre)));
-  const logDownload = el("button", "Download visible log", "quiet");
+  const logDownload = el("button", "Download", "quiet");
   logDownload.type = "button";
   logDownload.addEventListener("click", () =>
     download(pre.textContent, "esp-serial2wifi-debug-log.txt", "text/plain;charset=utf-8")
@@ -1337,10 +1364,9 @@ function mountDiagnostics(container, api, notice) {
         retries: 0
       });
       if (destroyed) return;
+      if (paused || controller.signal.aborted) return;
       if (log.ingest(packet, { snapshot: true })) draw();
-      const connected =
-        "Debug log connected." +
-        (log.trimmedBytes ? " Older messages have been removed from this view." : "");
+      const connected = log.trimmedBytes ? "Older messages have been removed from this view." : "";
       if (logState.textContent !== connected) logState.textContent = connected;
       failures = 0;
     } catch (error) {
@@ -1357,8 +1383,9 @@ function mountDiagnostics(container, api, notice) {
   }
   pause.addEventListener("click", () => {
     paused = !paused;
-    pause.textContent = paused ? "Resume debug log" : "Pause debug log";
+    pause.textContent = paused ? "Resume" : "Pause";
     if (paused) {
+      logState.textContent = "Log updates paused.";
       clearTimeout(timer);
       controller?.abort();
     } else {
@@ -1373,81 +1400,86 @@ function mountDiagnostics(container, api, notice) {
     } else if (failures < 3) tick();
   };
   document.addEventListener("visibilitychange", visibility);
-  const clock = setInterval(() => {
-    if (seenAt)
-      age.textContent = `Last updated ${Math.floor((Date.now() - seenAt) / 1000).toLocaleString()} seconds ago.`;
-  }, 1000);
   return {
     updateStatus(s, c, report) {
       snapshot = s;
       caps = c;
       serialReport = report || serialErrorSummary(s);
-      serialState.textContent = serialReport.label + ". " + serialReport.detail;
-      seenAt = Date.now();
-      age.textContent = "Updated just now.";
       exportButton.disabled = false;
-      overview.textContent =
-        s.hostname +
-        " · " +
-        s.wifi.state +
-        " · Up " +
-        uptime(s.system.uptime_ms) +
-        " · " +
-        bytes(s.system.heap_free_bytes) +
-        " free";
-      fields.replaceChildren();
-      networkInfo.replaceChildren();
-      for (const [label, value] of [
+      const wifi = wifiStatus(s.wifi),
+        serial = s.serial,
+        errors = serialReport.totals;
+      const values = [
+        wifi.label,
+        serial.listener_ready ? "Ready" : "TCP listener unavailable",
+        serialReport.hasErrors ? serialReport.label : "None since restart",
+        uptime(s.system.uptime_ms),
+        bytes(s.system.heap_free_bytes)
+      ];
+      readings.forEach((node, i) => (node.textContent = values[i]));
+      serialState.textContent = serialReport.hasErrors ? serialReport.detail : "";
+      hint.replaceChildren();
+      const advice = (text) => hint.append(el("p", text));
+      if (wifi.reason)
+        advice(
+          wifi.reason +
+            " " +
+            ({
+              wrong_password: "Check the saved Wi-Fi password.",
+              ap_not_found: "Check that the network is operating on 2.4 GHz.",
+              dhcp_timeout: "Check the router’s DHCP settings or set a static IP address."
+            }[s.wifi.reason] || "")
+        );
+      if (serialReport.changes?.uart_frames || (!serialReport.changes && errors?.uart_frames))
+        advice(
+          "UART framing errors can indicate a mismatch. Check the baud rate and framing on both devices."
+        );
+      if (s.system.reset_reason.includes("watchdog"))
+        advice("The watchdog restarted the ESP. Check the device log if this happens repeatedly.");
+      if (s.mqtt?.enabled && s.mqtt.state === "failed")
+        advice("MQTT connection failed. Check the broker address and credentials in Integrations.");
+      system.show([
         ["Firmware", s.firmware.version],
         ["SDK", s.firmware.sdk],
-        ["Slot", s.firmware.slot],
-        ["Reset reason", resets[s.system.reset_reason] || s.system.reset_reason],
-        ["Uptime", uptime(s.system.uptime_ms)],
-        ["Free heap", bytes(s.system.heap_free_bytes)]
-      ])
-        fields.append(el("dt", label), el("dd", value ?? "Not reported"));
-      for (const [label, value] of [
-        ["Wi-Fi state", s.wifi.state],
-        ["IP", s.wifi.ip],
-        ["MAC", s.wifi.mac],
-        ["Station signal", signalText(s.wifi)],
-        ["UART", `${s.serial.baud} / ${s.serial.configured_format || "unknown"}`]
-      ])
-        networkInfo.append(
-          el("dt", label),
-          el("dd", value === null ? "Not reported" : String(value))
-        );
-      errorDetails.hidden = !serialReport.totals;
+        ["Active slot", s.firmware.slot],
+        ["Last restart", resets[s.system.reset_reason] || "Unknown"],
+        ["Free heap (bytes)", s.system.heap_free_bytes],
+        [
+          "UART",
+          serial.baud == null
+            ? "Not reported"
+            : serial.baud + " baud · " + (serial.configured_format || "Unknown framing")
+        ],
+        ["TCP clients", serial.clients]
+      ]);
+      network.show([
+        ["Network", s.wifi.ssid || "Not reported"],
+        ["IP address", s.wifi.ip],
+        ...(s.wifi.mode === "station_ap" ? [["Recovery IP address", s.wifi.ap_ip]] : []),
+        ["MAC address", s.wifi.mac],
+        ...(s.wifi.mode === "ap" ? [] : [["Signal strength", signalText(s.wifi)]])
+      ]);
+      errorDetails.hidden = !errors;
       errorFields.replaceChildren();
-      if (serialReport.totals) {
+      if (errors)
         for (const [key, label] of serialErrorFields)
-          errorFields.append(el("dt", label), el("dd", String(serialReport.totals[key])));
-      }
-      const reasons = {
-        wrong_password: "Check the Wi-Fi password.",
-        ap_not_found: "Make sure the Wi-Fi network is running on 2.4 GHz.",
-        dhcp_timeout: "Check the router’s DHCP settings, or set a static IP address."
-      };
-      hint.textContent =
-        reasons[s.wifi.reason] ||
-        (s.system.reset_reason.includes("watchdog")
-          ? "The watchdog restarted ESP Serial2WiFi. Check the debug log if this keeps happening."
-          : "If serial output is garbled, check both devices’ baud and framing.");
-      if (c) {
-        for (const [key, label] of [
-          ["mqtt", "MQTT"],
-          ["rest", "MCU REST"],
-          ["socket", "Socket"],
-          ["syslog", "Syslog"]
-        ])
-          fields.append(
-            el("dt", label + " support"),
-            el("dd", c.features[key] ? "Available" : "Not included")
-          );
-      }
-      if (s.mqtt?.enabled && s.mqtt.state === "failed")
-        hint.textContent +=
-          " MQTT couldn’t connect. Check the broker address, username and password.";
+          errorFields.append(el("dt", label), el("dd", String(errors[key])));
+      features.panel.hidden = !c;
+      if (c)
+        features.show(
+          Object.entries({
+            mqtt: "MQTT",
+            rest: "MCU HTTP requests",
+            socket: "MCU sockets",
+            syslog: "Syslog",
+            custom_pages: "Custom web pages",
+            ota: "Wi-Fi updates",
+            optiboot_upload: "MCU programming",
+            optiboot_readback: "MCU readback"
+          })
+            .filter(([key]) => key in c.features)
+            .map(([key, label]) => [label, c.features[key] ? "Available" : "Not included"])
+        );
       if (!modeStarted) {
         modeStarted = true;
         loadMode();
@@ -1459,8 +1491,8 @@ function mountDiagnostics(container, api, notice) {
     },
     updateFailure() {
       if (serialReport) serialReport = { ...serialReport, stale: true };
-      serialState.textContent =
-        "Serial error readings are out of date. Refresh after reconnecting.";
+      hint.replaceChildren();
+      serialState.textContent = "Health readings are out of date. Refresh after reconnecting.";
     },
     refresh() {
       failures = 0;
@@ -1473,7 +1505,6 @@ function mountDiagnostics(container, api, notice) {
       destroyed = true;
       modeController?.abort();
       clearTimeout(timer);
-      clearInterval(clock);
       controller?.abort();
       document.removeEventListener("visibilitychange", visibility);
     }

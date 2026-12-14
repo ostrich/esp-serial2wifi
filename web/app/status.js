@@ -112,13 +112,19 @@ export function uptime(milliseconds) {
     days = Math.floor(seconds / 86400),
     hours = Math.floor(seconds / 3600) % 24,
     minutes = Math.floor(seconds / 60) % 60;
-  if (days) return `${count(days)}d ${count(hours)}h ${count(minutes)}m`;
-  if (hours) return `${count(hours)}h ${count(minutes)}m`;
-  if (minutes) return `${count(minutes)}m ${count(seconds % 60)}s`;
-  return `${count(seconds)}s`;
+  if (days) return `${count(days)} d ${count(hours)} h ${count(minutes)} min`;
+  if (hours) return `${count(hours)} h ${count(minutes)} min`;
+  if (minutes) return `${count(minutes)} min ${count(seconds % 60)} sec`;
+  return `${count(seconds)} sec`;
 }
 export function bytes(value) {
-  return count(value) + " bytes";
+  if (value == null) return "Not reported";
+  if (value < 1024) return count(value) + (value === 1 ? " byte" : " bytes");
+  const mib = value >= 1048576;
+  return (
+    (value / (mib ? 1048576 : 1024)).toLocaleString(undefined, { maximumFractionDigits: 1 }) +
+    (mib ? " MiB" : " KiB")
+  );
 }
 
 const labels = {
@@ -250,13 +256,7 @@ export class SerialErrorTracker {
   }
 }
 
-export function health(
-  status,
-  capabilities,
-  stale = false,
-  serialReport = serialErrorSummary(status)
-) {
-  const { wifi, serial, firmware, mqtt } = status;
+export function wifiStatus(wifi) {
   const ap = wifi.mode === "ap",
     recovery = wifi.mode === "station_ap" && wifi.ap_ip !== null;
   let wifiState = wifi.state;
@@ -270,6 +270,16 @@ export function health(
     wifiState = "degraded";
     wifiLabel = "Recovery AP available";
   }
+  return { ap, recovery, state: wifiState, label: wifiLabel, reason: reasons[wifi.reason] };
+}
+export function health(
+  status,
+  capabilities,
+  stale = false,
+  serialReport = serialErrorSummary(status)
+) {
+  const { wifi, serial, firmware, mqtt } = status;
+  const { ap, recovery, state: wifiState, label: wifiLabel } = wifiStatus(wifi);
   const wifiMeta = [
     wifi.ip ? "IP " + wifi.ip : "No station IP address",
     recovery ? "Recovery AP " + wifi.ap_ip : null,

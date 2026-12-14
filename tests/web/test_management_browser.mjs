@@ -409,6 +409,22 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
     await page.wait(
       "document.querySelector('#diagnostics-log')?.textContent.includes('Device ready.')"
     );
+    await page.wait("!document.querySelector('#diagnostics-export').disabled");
+    assert.deepEqual(
+      await run(() =>
+        [...document.querySelectorAll("#diagnostics-health dt")].map((e) => e.textContent)
+      ),
+      ["Wi-Fi", "Serial bridge", "Serial errors", "Uptime", "Free memory"]
+    );
+    assert.equal(await run(() => document.querySelector(".health-advice").textContent), "");
+    assert.equal(
+      await run(() => document.querySelector("#diagnostics-serial-health").textContent),
+      ""
+    );
+    assert.match(
+      await run(() => document.querySelector("#diagnostics-health").textContent),
+      /None since restart/
+    );
     const before = await run(() => document.querySelector("#diagnostics-log").textContent);
     await run(() => document.querySelector("#refresh").click());
     await page.wait("!document.querySelector('#refresh').disabled");
@@ -440,9 +456,10 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
     await page.wait(
       "document.querySelector('[data-mode=on1]')?.getAttribute('aria-pressed')==='true'"
     );
-    await run(() =>
-      document.querySelector("#diagnostics-export").scrollIntoView({ block: "center" })
-    );
+    await run(() => {
+      document.querySelector("#diagnostics-export").closest("details").open = true;
+      document.querySelector("#diagnostics-export").scrollIntoView({ block: "center" });
+    });
     await page.screenshot("diagnostics.png");
   });
   await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: script.identifier });
