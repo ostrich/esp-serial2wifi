@@ -1,8 +1,8 @@
 # UI navigation for development
 
-Verified 2026-11-11 with Chrome for Testing 151.0.7922.34 in an isolated headless
+Verified 2026-12-13 with Chrome for Testing 151.0.7922.34 in an isolated headless
 profile. Tested widths: 360/768/1440 px; fractional DPI and 200% text are covered
-by the layout suite. Host versions for this run: Python 3.14.9 and Node.js 26.13.0.
+by the layout suite.
 
 Use isolated loopback fixtures, not an attached device, for routine UI testing.
 Run `make ui`, then `.venv/bin/python tests/support/fixture_server.py --port 8765 --assets build/web`.
@@ -11,7 +11,7 @@ Prefer the automated test commands in
 
 ## Start → device overview
 
-Open the fixture origin's `/index.html`. Identify the page by the
+Open the fixture origin's `/index.html#/dashboard` to override startup preferences. Identify the page by the
 `recovery-demo · Device overview` title, `Main navigation` landmark and
 `Refresh device` button. Readiness is `body[data-ready=true]` and the connection
 status showing the synthetic device `recovery-demo`. An empty description is blank.
@@ -33,20 +33,34 @@ device scale factor 1. See `tests/web/test_management_browser.mjs`.
 Open `#/settings` and wait for `#management-description[data-state=clean]`.
 Expand **Configuration export & import** and select a JSON file in **Preview a
 configuration file**. Wait for the comparison or error in `#configuration`.
-Expand a changed section to inspect differences. On the named screen, **Load
-from file** fills the corresponding form. **Discard changes** restores its saved
+Expand a changed section and choose **Review changes**. Wait for the target
+form to show its draft, including when the route changes to Integrations.
+**Load from file** in the target section also fills that form. **Discard changes** restores its saved
 values. Return to Device settings and choose **Close file** to remove the preview.
 For a defaults preview, choose **Restore defaults** in a loaded section, then
 discard the draft. These routes need no Save action.
 
-## Serial & MCU → terminal
+## Serial console → terminal
 
 Open `#/serial`, wait for UART settings to load, and let the terminal restore
 recent output before live input becomes available. Entering the screen and
-resizing the browser terminal send no serial commands. Raw serial tools and
-terminal options are separate expanders. Unix-shell commands are optional and
-must be explicitly sent. Do not use the live screen to test on a real device
+resizing the browser terminal send no serial commands. Choose **Expand**, then
+**Fit width**. Check the applied dimensions and use **Exit expanded** to return.
+**Compose** reveals the command field and send format selector. **Direct**
+returns focus to the live terminal. The top **Text** and **Hex** buttons open
+raw capture. Return with **Terminal**. The live stream and interrupted sends
+use the serial browser suite’s simulated device. Unix-shell commands are optional
+and must be explicitly sent. Do not use the live screen to test on a real device
 without checking its attached target and other terminal owners.
+
+## Diagnostics and installed files
+
+In **Diagnostics**, wait for **Device debug log** to contain fixture text.
+Use **Filter log** and clear the search field to restore the view. For the
+custom-page inventory, open **Custom web pages** in the updates fixture.
+Wait for the Installed files list or its empty state. **Show more files**
+appends the next batch. **Reload device information** returns to the first
+batch. These checks require no upload, deletion or device restart.
 
 ## Recovery and readiness
 

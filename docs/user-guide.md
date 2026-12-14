@@ -105,7 +105,7 @@ GPIO1 and RX on GPIO3. Optional reset/ISP/LED pins, debug UART, time service and
 MCU integrations start disabled. Existing supported settings survive ordinary
 application updates.
 
-Use **Serial & MCU** to match the attached device’s baud and framing. Under
+Use **Serial console** to match the attached device’s baud and framing. Under
 **Device settings → GPIO and UART routing**, configure any auxiliary pins.
 Board presets fill the form; they are not board detection, and apply only when
 saved. Check the wiring before saving. Swapped UART uses TX GPIO15 and RX GPIO13;
@@ -115,7 +115,9 @@ control the attached device, not the ESP itself.
 ## Copy or restore settings
 
 Browser tabs show the hostname first. Check it before saving when you have
-several devices open.
+several devices open. On the dashboard, **Open on startup in this browser**
+lets you choose Dashboard, Serial console or Last page. A direct link to a
+specific page takes precedence.
 
 1. Open **Device settings → Configuration export & import** and choose
    **Export saved configuration**. The JSON file contains saved settings,
@@ -124,7 +126,8 @@ several devices open.
 2. On the destination, choose the file in the same panel. Expand each section
    to see the saved and proposed values. The comparison reflects the device
    when you selected the file. Reselect it to compare again.
-3. Go to the indicated section and choose **Load from file**. Check the draft,
+3. Choose **Review changes** to open the section with the proposed values.
+   You can also use **Load from file** in that section. Check the draft,
    especially GPIO assignments and device-specific names. Enter any required
    passwords. For a broker without a password, explicitly choose **Clear password**.
 4. Save each section separately. Apply network changes last because they may
@@ -144,7 +147,8 @@ each button. Check the values before saving.
 
 Choose **Standalone Wi-Fi** to connect directly, or **Join a network** to use a
 router’s 2.4 GHz Wi-Fi. Selecting a tab or scanning does not change the connection;
-save the form to apply it.
+save the form to apply it. **Active** marks the current mode. **Unsaved**
+marks a draft even when you’re editing the other tab.
 
 Standalone Wi-Fi has its own name, password, channel and IPv4 address, with a
 /24 subnet and DHCP for clients. Its default address is `192.168.4.1`. Router
@@ -162,7 +166,7 @@ configuration before submitting again.
 
 ## Using the serial port
 
-Open **Serial & MCU** and click the terminal to type. It restores the small amount
+Open **Serial console** and choose **Terminal**. It restores the small amount
 of recent output still buffered on the ESP, then receives live output. This is
 not a full session recording; a quiet device may show a blank screen. Opening
 the page does not send a newline or command to request a prompt.
@@ -170,10 +174,21 @@ the page does not send a newline or command to request a prompt.
 The live terminal waits if another interactive client owns the port. Close or
 pause the other browser terminal, or close its TCP session, to switch clients.
 **Pause terminal** stops this browser’s live session; it does not stop the attached
-device. Raw serial tools pause terminal emulation and its automatic replies, and
-let you send explicit text or bytes to devices that do not use terminal controls.
+device.
 
-**Terminal options** changes the browser’s rows and columns. Devices that query
+- **Direct** sends keystrokes immediately when the terminal has focus.
+  Press Ctrl+] to return to the controls.
+- **Compose** keeps the live terminal running while you edit. Choose **Text**
+  for UTF-8 or **Hex** for byte pairs. Check the line ending and byte preview,
+  then press Enter or **Send**. The 256-byte limit includes the ending.
+  Up and Down recall sent commands separately for each format.
+- **Text** and **Hex** above the display switch to raw capture and stop
+  automatic terminal replies. The output view and send format are independent.
+  For example, send 41 in Hex to transmit one A with **No ending** selected.
+  Use **ASCII** to show printable characters beside captured hex bytes.
+
+**Expand** gives the console more room. **Fit width** calculates columns for
+the available space. **Terminal options** offers presets and custom sizes. Devices that query
 terminal dimensions receive that size; other devices must be configured separately.
 The optional **Unix shell** controls copy or send an `stty` command. Use them only
 at an empty Unix shell prompt; they are not needed for other serial devices.
@@ -207,9 +222,11 @@ fragments without doctype/html/head/body tags: the ESP supplies the
 document wrapper, styles and helper scripts. Include supporting JavaScript/CSS
 files as needed. Interactive MCU callbacks require compatible MCU firmware and
 Microcontroller integration. Uploading replaces the entire file set, so include
-all files you want to keep and retain copies locally.
+all files you want to keep and retain copies locally. Use **Show more files**
+until the list is complete to see which files the selection adds, replaces
+or removes.
 
-**Serial & MCU → MCU programming and reset** updates the attached MCU, not the
+**Serial console → MCU programming and reset** updates the attached MCU, not the
 ESP. The browser programmer supports ATmega328P with Optiboot and a 512-byte
 bootloader area. Set the reset pin and bootloader baud rate, close other serial
 clients, select an Intel HEX file and follow the validation/programming steps.
@@ -233,6 +250,8 @@ to update the ESP itself.
 **Download redacted diagnostics** excludes IP and MAC addresses by default.
 Select **Include IP and MAC addresses** only when those details are needed.
 The separate debug log can contain private data. Review it before sharing.
+**Filter log** limits what you see, copy and download. **Clear view** affects
+only the browser. Use **Jump to latest** to resume following output.
 
 Diagnostics counters reset when the ESP restarts. Recorded errors alone do not
 mean data is still being lost. A failed browser reconnect likewise does not prove

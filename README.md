@@ -42,7 +42,7 @@ erases settings and custom pages; use the build for the board’s actual capacit
 
 A fresh installation creates an open **ESP-Serial2WiFi-xxxxxx** network. Join it,
 open **http://192.168.4.1/** and set a Wi-Fi password under **Network**. Then wire
-the serial device and open **Serial & MCU**. Defaults are **115200 baud, 8N1**,
+the serial device and open **Serial console**. Defaults are **115200 baud, 8N1**,
 TX on GPIO1 and RX on GPIO3. Use **3.3 V TTL**, cross TX/RX and share ground.
 
 For GNU Telnet, run `telnet -8 <device-address>` without an explicit port.
@@ -59,8 +59,8 @@ ESP Serial2WiFi builds on [esp-link](https://github.com/jeelabs/esp-link)’s se
 substantial changes to everyday use, reliability and development:
 
 - **Interactive browser terminal.** xterm.js renders terminal controls and sends
-  keystrokes immediately. Recent buffered output appears in the same terminal;
-  raw text and hex tools support devices that do not use terminal emulation.
+  keystrokes immediately in Direct mode. Compose a line or exact bytes before
+  sending, or inspect raw text and hex without terminal emulation.
 - **Redesigned web interface.** Responsive pages, light/dark themes, clearer
   settings and save verification. Network setup separates standalone Wi-Fi from
   joining a router, and lets you change the standalone AP’s IP address.
