@@ -286,10 +286,14 @@ export function createTerminalConsole(api, handlers = {}) {
           const following = buffer.viewportY === buffer.baseY;
           term.resize(fitted, 24);
           // Reflow can move the viewport off the tail. Preserve deliberate scrollback.
-          if (following)
+          if (following) {
+            const { type, viewportY } = term.buffer.active;
             requestAnimationFrame(() => {
-              if (attached && !destroyed) term.scrollToBottom();
+              if (!attached || destroyed) return;
+              const active = term.buffer.active;
+              if (active.type === type && active.viewportY === viewportY) term.scrollToBottom();
             });
+          }
           return;
         }
       }

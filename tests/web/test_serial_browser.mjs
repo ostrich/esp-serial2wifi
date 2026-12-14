@@ -1382,6 +1382,36 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
       await viewport(1440);
     }
   );
+  await check("Automatic fit preserves scrollback entered before tail correction", async () => {
+    const previousCols = await run(() => window.__serialTest.replayTerminal.cols);
+    await viewport(1024);
+    await page.wait(`(() => {
+      const term = window.__serialTest.replayTerminal, b = term.buffer.active;
+      return term.cols !== ${previousCols} && b.baseY > 0 && b.viewportY === b.baseY;
+    })()`);
+    const count = await run(() => {
+      const s = window.__serialTest,
+        term = s.replayTerminal;
+      // Xterm fires onResize before fit queues its own callback for the next frame.
+      const listener = term.onResize(() => {
+        listener.dispose();
+        requestAnimationFrame(() => {
+          term.scrollToTop();
+          s.emit("\r\nfit-race-incoming");
+        });
+      });
+      return s.posts.length;
+    });
+    await viewport(768);
+    await page.wait(`(() => {
+      const b = window.__serialTest.replayTerminal.buffer.active;
+      return b.getLine(b.baseY + b.cursorY)?.translateToString(true).includes("fit-race-incoming");
+    })()`);
+    assert.equal(await run(() => window.__serialTest.replayTerminal.buffer.active.viewportY), 0);
+    assert.equal(await run(() => window.__serialTest.posts.length), count);
+    await run(() => window.__serialTest.replayTerminal.scrollToBottom());
+    await viewport(1440);
+  });
   await check("Stream reading continues when terminal paint callbacks are delayed", async () => {
     await run(() => {
       const original = window.Terminal.prototype.write;
