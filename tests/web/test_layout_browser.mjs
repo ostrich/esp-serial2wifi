@@ -71,7 +71,7 @@ const inspect = () => {
     first.getBoundingClientRect().top - reload.getBoundingClientRect().bottom < 20
   );
   const updateReload = document.querySelector("#update-reload"),
-    info = document.querySelector("#view>dl.details");
+    info = document.querySelector("#view>dl.details,.installed-files>dl.details");
   const updateDividerOverlap = !!(
     updateReload &&
     info &&

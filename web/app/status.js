@@ -321,8 +321,8 @@ export function health(
         " serial TCP " +
         (serial.clients === 1 ? "client" : "clients") +
         " · " +
-        bytes(serial.rx_bytes) +
-        " received since restart"
+        count(serial.rx_bytes) +
+        " bytes received since restart"
     },
     {
       id: "firmware",

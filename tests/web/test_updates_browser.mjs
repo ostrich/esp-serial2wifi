@@ -132,6 +132,8 @@ export async function testUpdatesBrowser({ page, run, check, viewport, noOverflo
         document.querySelector("#view button").click();
       });
       await page.wait("!document.querySelector('#update-form').hidden");
+      assert.equal(await run(() => document.querySelector("#update-activation").hidden), true);
+      assert.equal(await run(() => document.querySelector("#update-state").textContent), "");
 
       await run(() => {
         const bad = new Uint8Array(window.__updatesTest.image);
@@ -418,7 +420,7 @@ export async function testUpdatesBrowser({ page, run, check, viewport, noOverflo
         await run(() => document.querySelector("#update-form button").textContent),
         "Upload firmware and web interface"
       );
-      assert.equal(await run(() => document.querySelector("#update-activation").hidden), false);
+      assert.equal(await run(() => document.querySelector("#update-activation").hidden), true);
       await run(() => {
         const dt = new DataTransfer();
         dt.items.add(new File([new Uint8Array(1028)], "user2.bin"));
@@ -456,6 +458,7 @@ export async function testUpdatesBrowser({ page, run, check, viewport, noOverflo
       });
       await page.wait("document.querySelector('#view').dataset.updateState==='uploaded'");
       assert.equal(await run(() => window.__updatesTest.activations), before);
+      assert.equal(await run(() => document.querySelector("#update-activation").hidden), false);
       assert.equal(await run(() => document.querySelector("#update-activate").hidden), false);
     }
   );

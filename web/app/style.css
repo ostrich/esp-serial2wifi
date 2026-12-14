@@ -795,17 +795,17 @@ summary:focus-visible,
   background: var(--action);
   color: var(--action-ink);
 }
-#console-expand {
-  margin-inline-start: auto;
-}
 @media (min-width: 48.01rem) {
   #console-expand {
+    margin-inline-start: auto;
     order: 1;
   }
 }
 @media (max-width: 48rem) {
   .console > div:first-child button {
-    padding-inline: 0.55rem;
+    padding-inline: 0.45rem;
+    font-size: 0.9rem;
+    min-width: 2.75rem;
   }
   .page-heading {
     align-items: center;
@@ -1226,9 +1226,6 @@ button.quiet[aria-pressed="true"] {
 #serial-command > p {
   margin: 0;
 }
-#serial-command > button {
-  align-self: stretch;
-}
 
 .network-mode-tabs small:not(:empty) {
   display: block;
@@ -1407,9 +1404,20 @@ button.quiet[aria-pressed="true"] {
   }
 }
 
+#view:has(#update-form) {
+  max-width: 52rem;
+}
+#update-activation {
+  padding-block: 0.5rem;
+}
+#update-activation[hidden] + details {
+  margin-top: 1.5rem;
+}
+#update-remove {
+  color: var(--error);
+}
 .installed-files {
-  max-width: 48rem;
-  margin-top: 2rem;
+  margin-bottom: 1.5rem;
 }
 .installed-files h2 {
   margin-top: 0;
@@ -1434,8 +1442,7 @@ button.quiet[aria-pressed="true"] {
 }
 
 .custom-page-help {
-  max-width: 48rem;
-  margin-bottom: 2rem;
+  margin-bottom: 1rem;
 }
 .custom-page-help pre {
   white-space: pre-wrap;

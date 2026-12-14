@@ -1120,7 +1120,7 @@ function mountDiagnostics(container, api, notice) {
     pre = el("pre", "", "serial-output");
   pre.id = "diagnostics-log";
   pre.tabIndex = 0;
-  pre.setAttribute("aria-label", "Device debug log");
+
   const logState = el("p", "Waiting for a device response…");
   logState.setAttribute("role", "status");
   const pause = el("button", "Pause", "quiet");
@@ -1158,7 +1158,7 @@ function mountDiagnostics(container, api, notice) {
     clear = el("button", "Clear view", "quiet");
   search.type = "search";
   search.placeholder = "Filter messages";
-  search.setAttribute("aria-label", "Filter log");
+  search.setAttribute("aria-label", search.placeholder);
   let following = true;
   function setFollowing(on) {
     following = on;
@@ -1220,6 +1220,7 @@ function mountDiagnostics(container, api, notice) {
   panels.append(errorDetails, network.panel, system.panel, features.panel, modeGroup, reportPanel);
   const logGroup = el("section");
   logGroup.setAttribute("aria-labelledby", logHeading.id);
+  pre.setAttribute("aria-labelledby", logHeading.id);
   logGroup.append(
     logHeading,
     el("p", "Recent debug messages from the ESP."),
@@ -1250,7 +1251,8 @@ function mountDiagnostics(container, api, notice) {
       b.disabled = false;
     }
     const selected = modeButtons.find((b) => b.dataset.mode === value.mode);
-    modeState.textContent = "Debug output is " + (value.uart_enabled ? "active." : "off.");
+    modeState.textContent =
+      value.mode === "auto" ? "Debug output is " + (value.uart_enabled ? "active." : "off.") : "";
     modeGroup.firstChild.textContent = "Debug UART output · " + selected.textContent;
   }
   async function loadMode() {

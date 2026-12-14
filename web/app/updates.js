@@ -5,7 +5,7 @@ import {
   checkPages,
   bootOutcome
 } from "./update-model.js";
-import { deviceRestarted } from "./status.js";
+import { bytes, deviceRestarted } from "./status.js";
 import { el } from "./core.js";
 export function mountUpdates(container, api, notice, kind = "firmware") {
   const firmware = kind === "firmware",
@@ -48,12 +48,13 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
   const help = el(
     "p",
     firmware
-      ? "Uploading stores the new firmware separately and keeps the current firmware running. Activate uploaded firmware restarts ESP Serial2WiFi with the new version. Keep a full flash backup so you can restore the device over USB if the update won’t start. Changing SDK versions requires USB flashing."
-      : "Uploading replaces every installed custom-page file. Select all the files you want to keep, and keep a copy on your computer."
+      ? ""
+      : "Uploading replaces all installed files. Include every file you want to keep and save a local copy."
   );
   const warning = el(
     "p",
-    "Before uploading, stop serial output from the attached device, close TCP serial clients and finish any MCU programming."
+    "Before uploading, stop the attached device’s serial output, close TCP clients and finish any MCU programming.",
+    "field-hint"
   );
   const form = el("form");
   form.id = "update-form";
@@ -64,7 +65,7 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
   input.id = "update-files";
   input.multiple = !firmware;
   label.htmlFor = input.id;
-  const fileStatus = el("p", "No file selected.");
+  const fileStatus = el("p", "");
   fileStatus.id = "update-file-state";
   fileStatus.setAttribute("role", "status");
   const expectedLabel = el("label", "Expected firmware version (optional)"),
@@ -94,18 +95,18 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
   const transfer = el("p");
   transfer.id = "update-transfer";
   transfer.setAttribute("role", "status");
-  form.append(label, input, fileStatus);
+  form.append(help, label, input, fileStatus);
   if (firmware) form.append(expectedLabel, expected);
   const confirmRow = el("div", "", "upload-confirm");
   confirmRow.append(confirmation, confirmLabel);
   const actions = el("div", "", "form-actions");
   actions.append(submit);
-  form.append(confirmRow);
+  form.append(warning, confirmRow);
   if (firmware) {
     confirmRow.classList.add("firmware-confirm");
     const backupHelp = el(
       "p",
-      "Checking this enables uploading. It doesn’t create or verify a backup.",
+      "The ESP cannot create or verify this backup for you.",
       "field-hint"
     );
     backupHelp.id = "update-backup-help";
@@ -147,14 +148,22 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
   const clearActions = el("div", "", "form-actions file-clear");
   clearActions.hidden = true;
   clearActions.append(remove);
-  const step = el("strong"),
-    comparison = el("p");
+  const step = el("h2"),
+    comparison = el("div");
   comparison.id = "update-comparison";
   if (!firmware) fileStatus.after(comparison);
   const installed = el("section", "", "installed-files");
-  installed.append(el("h2", "Installed files"), inventoryState, inventory, pager, clearActions);
+  installed.append(
+    el("h2", "Installed files"),
+    details,
+    inventoryState,
+    inventory,
+    pager,
+    reloadActions,
+    clearActions
+  );
   container.dataset.updateState = "loading";
-  container.replaceChildren(help, warning, status, details, reloadActions, form);
+  container.replaceChildren();
   if (firmware) {
     const recovery = el("details"),
       title = el("summary", "Serial recovery");
@@ -165,12 +174,21 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
         "Disconnect the attached device’s TX/RX wires, connect the ESP to a USB UART adapter, and back up its flash. Flash with esptool using the images and addresses in your build’s release-manifest.json. Use the instructions for your flash layout; the wrong addresses can overwrite settings or radio data."
       )
     );
-    container.prepend(step);
-    container.append(activationArea, recovery);
+    container.append(
+      el("h2", "Running firmware"),
+      details,
+      reloadActions,
+      step,
+      status,
+      form,
+      activationArea,
+      recovery
+    );
+    activationArea.prepend(el("h2", "Activate and verify"));
   } else {
     const intro = el(
       "p",
-      "Host small web pages on this ESP, such as a sensor display or controls for an attached microcontroller. This is optional; the serial bridge works without it.",
+      "Host a page on the ESP to display sensor readings or control an attached microcontroller.",
       "management-intro"
     );
     const setup = el("details", "", "custom-page-help");
@@ -195,6 +213,7 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
     integrationLink.append(integration);
     setup.append(
       el("summary", "How to create a custom web page"),
+      intro,
       steps,
       el("h3", "HTML files"),
       el(
@@ -214,25 +233,40 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
       integrationLink,
       links
     );
-    container.prepend(intro, setup, installed, el("h2", "Upload files"));
+    installed.firstChild.after(status);
+    container.append(installed, setup, el("h2", "Upload files"), form);
   }
-  function message(value, state) {
+  function message(value, state, inventoryAction = false) {
     if (destroyed) return;
     status.textContent = value;
     if (state) container.dataset.updateState = state;
+    if (firmware) {
+      if (state === "ready") step.after(status);
+      else step.before(status);
+    } else {
+      if (inventoryAction || state === "unavailable" || state === "ready")
+        installed.firstChild.after(status);
+      else form.after(status);
+    }
   }
   function showStep() {
-    if (firmware && info?.ota_supported) {
+    if (!firmware) return;
+    activationArea.hidden = !info?.ota_supported || !accepted || !!activation;
+    if (!info) {
+      step.textContent = "";
+      return;
+    }
+    if (info.ota_supported) {
       const name = info.external_ui
         ? "update-user" + info.target_slot + ".elu"
         : "user" + info.target_slot + ".bin";
       step.textContent = activation
         ? "Checking restart…"
         : accepted
-          ? "3 · Activate and verify"
+          ? "Upload complete"
           : files.length
-            ? "2 · Upload to slot " + info.target_slot
-            : "1 · Choose " + name;
+            ? "Upload to slot " + info.target_slot
+            : "Choose " + name;
     }
   }
   function setBusy(value) {
@@ -259,7 +293,7 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
     showStep();
     input.disabled = busy || !!activation || !info;
     expected.disabled = busy || !!activation;
-    form.hidden = firmware && info && !info.ota_supported;
+    form.hidden = firmware && !info?.ota_supported;
     submit.disabled =
       busy ||
       !!activation ||
@@ -290,7 +324,7 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
     activate.hidden = true;
     input.value = "";
     confirmation.checked = false;
-    fileStatus.textContent = "No file selected.";
+    fileStatus.textContent = "";
   }
   let listed = [];
   function compare() {
@@ -312,7 +346,11 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
       ["Replace", proposed.filter((n) => old.includes(n))],
       ["Remove", old.filter((n) => !proposed.includes(n))]
     ])
-      if (names.length) comparison.textContent += label + ": " + names.join(", ") + ". ";
+      if (names.length) {
+        const row = el("div");
+        row.append(el("strong", label + ": "), names.join(", ") + ". ");
+        comparison.append(row);
+      }
   }
   function showInfo(value, entries = value.files) {
     if (destroyed) return;
@@ -324,11 +362,11 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
     details.replaceChildren();
     if (firmware) {
       help.hidden = warning.hidden = !value.ota_supported;
-      if (!value.ota_supported) step.textContent = "USB flashing required";
-      activationArea.hidden = !value.ota_supported;
-      if (value.external_ui)
-        help.textContent =
-          "Choose the .elu package for the target slot shown below. It includes the firmware and web interface. Upload it, then activate it to restart ESP Serial2WiFi. Keep your USB recovery backup.";
+      if (!value.ota_supported) step.textContent = "USB updates only";
+
+      help.textContent =
+        (value.external_ui ? "The .elu package contains the firmware and web interface. " : "") +
+        "The current firmware runs until you activate the upload. Changing SDK versions requires USB flashing.";
       input.accept = value.external_ui ? ".elu" : ".bin";
       label.firstChild.textContent = value.external_ui
         ? "Firmware/UI update package"
@@ -343,19 +381,25 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
           ["Version", value.version],
           ["SDK", value.sdk],
           ["Active slot", value.active_slot ?? "Unknown"],
-          ["Target slot", value.target_slot ?? "Unknown"],
-          ["Flash capacity", value.flash_bytes + " bytes"],
-          [
-            value.external_ui ? "Maximum update" : "Maximum image",
-            value.max_image_bytes + " bytes"
-          ],
-          ["OTA supported", value.ota_supported ? "Yes" : "No — " + (value.reason || "Unavailable")]
+          ["Flash capacity", bytes(value.flash_bytes)],
+          ...(value.ota_supported
+            ? [
+                ["Update slot", value.target_slot ?? "Unknown"],
+                [
+                  value.external_ui ? "Maximum package size" : "Maximum image size",
+                  value.max_image_bytes.toLocaleString() + " bytes"
+                ]
+              ]
+            : [])
         ]
       : [
-          ["Capacity", value.capacity_bytes + " bytes"],
-          ["Used", value.used_bytes === null ? "Unknown" : value.used_bytes + " bytes"],
-          ["Files", value.count + (value.truncated ? " or more" : "")],
-          ["HTML wrapper overhead", value.html_prefix_bytes + " bytes per .html file"]
+          ["Storage capacity", bytes(value.capacity_bytes)],
+          [
+            "Space used",
+            !value.valid || value.used_bytes === null ? "Unknown" : bytes(value.used_bytes)
+          ],
+          ["Files", value.valid ? value.count + (value.truncated ? " or more" : "") : "Unknown"],
+          ["Added to each HTML file", value.html_prefix_bytes.toLocaleString() + " bytes"]
         ];
     for (const [label, value] of rows) details.append(el("dt", label), el("dd", String(value)));
     if (!firmware) {
@@ -402,9 +446,9 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
         showInfo(value, entries);
         message(
           firmware && !value.ota_supported
-            ? (value.reason || "OTA unavailable") +
-                ". See Serial recovery below for USB flashing instructions."
-            : "Device information loaded.",
+            ? (value.reason ? value.reason.replace(/[.]+$/, "") + ". " : "") +
+                "Open Serial recovery for USB flashing instructions."
+            : "",
           "ready"
         );
       })
@@ -434,7 +478,7 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
     const proposed = [...input.files],
       checkedInfo = info;
     if (!proposed.length) {
-      fileStatus.textContent = "No file selected.";
+      fileStatus.textContent = "";
       return;
     }
     try {
@@ -553,7 +597,7 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
         };
         activate.hidden = false;
         message(
-          "Upload checked and ready. Click Activate uploaded firmware to restart ESP Serial2WiFi with it.",
+          "The upload passed verification. Activate it to restart the ESP with the new firmware.",
           "uploaded"
         );
       } else {
@@ -564,12 +608,12 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
         comparison.textContent = "";
         input.value = "";
         confirmation.checked = false;
-        fileStatus.textContent = "No file selected.";
+        fileStatus.textContent = "";
       }
     } catch (error) {
       message(
         error.ambiguous
-          ? "The connection closed during upload. Reload the device information before trying again. If ESP Serial2WiFi won’t boot, use Serial recovery."
+          ? "The connection closed during upload. Reload device information and check what was saved before retrying."
           : "The upload couldn’t be checked. Your files are still selected. Reload the device information before trying again.",
         "unverified"
       );
@@ -653,14 +697,15 @@ export function mountUpdates(container, api, notice, kind = "firmware") {
       if (!value.valid || value.count || !saved.valid || saved.count)
         throw new Error("Removal unverified");
       showInfo(saved);
-      message("All custom pages removed.", "verified");
+      message("All custom pages removed.", "verified", true);
     } catch (error) {
       if (destroyed) return;
       message(
         error.ambiguous
           ? "The connection closed before ESP Serial2WiFi replied. Reload the file list before trying again."
           : "Couldn’t confirm the removal. Reload the file list to check.",
-        "unverified"
+        "unverified",
+        true
       );
     } finally {
       if (!destroyed) setBusy(false);
