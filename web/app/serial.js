@@ -233,11 +233,8 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
     };
     views.append(b);
   }
-  const identity = el("strong"),
-    fit = el("button", "Fit width", "quiet");
-  fit.id = "terminal-fit";
+  const identity = el("strong");
   expand.id = "console-expand";
-  fit.onclick = () => terminal.fit();
   terminal.format.title = "Open serial settings";
   terminal.format.onclick = () => {
     if (capture.classList.contains("expanded")) expand.click();
@@ -252,19 +249,15 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
     capture.scrollIntoView({ block: "start" });
   };
   views.prepend(identity, el("span", "View", "control-label"));
-  const terminalBar = el("div", "", "terminal-toolbar"),
-    sizing = el("div"),
-    actionsGroup = el("div");
-  sizing.append(terminal.sizeLabel, fit);
-  actionsGroup.append(terminal.toggle);
-  terminalBar.append(sizing, actionsGroup);
+  const terminalBar = el("div", "", "terminal-toolbar");
+  terminalBar.append(terminal.toggle);
   views.append(terminal.format);
   capture.className = "console";
   capture.append(views, terminalBar, terminal.root, raw, modes, keys, commandForm);
   function workspace() {
     for (const b of views.querySelectorAll("[data-view]"))
       b.setAttribute("aria-pressed", String(b.dataset.view === view));
-    (raw.hidden ? actionsGroup : views).append(expand);
+    (raw.hidden ? terminalBar : views).append(expand);
     terminalBar.hidden =
       terminal.root.hidden =
       modes.hidden =

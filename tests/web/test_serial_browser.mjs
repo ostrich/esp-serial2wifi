@@ -284,7 +284,7 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
     async () => {
       assert.equal(
         await run(() => document.querySelectorAll(".terminal-toolbar button").length),
-        3
+        2
       );
       assert.equal(
         await run(() => document.querySelector("#serial-terminal-toggle").textContent),
@@ -292,6 +292,14 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
       );
       await page.wait(
         "document.querySelector('#serial-terminal-state').textContent.includes('Serial port in use')"
+      );
+      assert.deepEqual(
+        await run(() => [
+          document.querySelector("#terminal-preset").value,
+          document.querySelector(".terminal-size").hidden,
+          document.querySelector("#terminal-unix").open
+        ]),
+        ["Fit available width", true, false]
       );
       // One failed read, then a successful settings read shared with the terminal.
       assert.equal(await run(() => window.__serialTest.configReads), 2);
@@ -859,7 +867,12 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
       const before = await run(() => window.__serialTest.posts.length);
       await run(() => {
         document.querySelector(".terminal-options").open = true;
+        const preset = document.querySelector("#terminal-preset");
+        preset.value = "Custom";
+        preset.dispatchEvent(new Event("change"));
         document.querySelector("#terminal-unix").open = true;
+        if (document.querySelector(".terminal-size").hidden)
+          throw new Error("Custom dimensions hidden");
         document.querySelector("#terminal-columns").value = 120;
         document.querySelector("#terminal-rows").value = 40;
         document.querySelector("#terminal-columns").form.requestSubmit();
@@ -960,7 +973,12 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
     async () => {
       await run(() => {
         document.querySelector(".terminal-options").open = true;
+        const preset = document.querySelector("#terminal-preset");
+        preset.value = "Custom";
+        preset.dispatchEvent(new Event("change"));
         document.querySelector("#terminal-unix").open = true;
+        if (document.querySelector(".terminal-size").hidden)
+          throw new Error("Custom dimensions hidden");
         document.querySelector("#terminal-columns").value = 120;
         document.querySelector("#terminal-rows").value = 40;
         document.querySelector("#terminal-columns").form.requestSubmit();
@@ -1116,67 +1134,58 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
       assert.equal(await run(() => document.querySelector("#serial-recent")), null);
     }
   );
-  await check("Expand and fit use available space without transmitting input", async () => {
-    await viewport(1440);
-    const original = await run(() => {
-      const original = [
-        window.__serialTest.posts.length,
-        document.querySelector("#terminal-columns").value,
-        document.querySelector("#terminal-rows").value
-      ];
-      document.querySelector("#console-expand").click();
-      document.querySelector("#terminal-fit").click();
-      return original;
-    });
-    await page.wait("Number(document.querySelector('#terminal-columns').value)>120");
-    const fitted =
-      "(()=>{const h=document.querySelector('#serial-terminal');return h.scrollWidth<=h.clientWidth+1})()";
-    await page.wait(fitted);
-    assert.equal(
-      await run(() => {
-        const box = (id) => document.getElementById(id).getBoundingClientRect();
-        return (
-          box("console-expand").right === box("serial-terminal-format").right &&
-          box("serial-terminal-toggle").top === box("console-expand").top &&
-          box("terminal-fit").top === box("console-expand").top
+  await check(
+    "Automatic width follows expansion, viewport and font without transmitting input",
+    async () => {
+      await viewport(1440);
+      const before = await run(() => window.__serialTest.posts.length);
+      const choose = (id, value) =>
+        page.evaluate(
+          "(()=>{const s=document.getElementById(" +
+            JSON.stringify(id) +
+            ");s.value=" +
+            JSON.stringify(value) +
+            ";s.dispatchEvent(new Event('change'))})()"
         );
-      }),
-      true
-    );
-    await viewport(360);
-    await run(() => document.querySelector("#terminal-fit").click());
-    await page.wait("Number(document.querySelector('#terminal-columns').value)<45");
-    await page.wait(fitted);
-    assert.equal(
-      await run(() => {
-        const fit = document.getElementById("terminal-fit"),
-          label = fit.previousElementSibling;
-        return (
-          label.textContent ===
-            document.getElementById("terminal-columns").value +
-              " columns × " +
-              document.getElementById("terminal-rows").value +
-              " rows" &&
-          label.getBoundingClientRect().top >= fit.getBoundingClientRect().top &&
-          label.getBoundingClientRect().bottom <= fit.getBoundingClientRect().bottom
-        );
-      }),
-      true
-    );
-    await noOverflow();
-    await viewport(1440);
-    await page.evaluate(
-      "document.querySelector('#terminal-columns').value=" +
-        original[1] +
-        ";document.querySelector('#terminal-rows').value=" +
-        original[2]
-    );
-    await run(() => {
-      document.querySelector(".terminal-size").requestSubmit();
-      document.querySelector("#console-expand").click();
-    });
-    assert.equal(await run(() => window.__serialTest.posts.length), original[0]);
-  });
+      const columns = "window.__serialTest.replayTerminal.cols";
+      const fitted =
+        "(()=>{const h=document.querySelector('#serial-terminal');return h.scrollWidth<=h.clientWidth+1 && h.parentElement.clientWidth-h.clientWidth<14})()";
+      await run(() => (document.querySelector(".terminal-options").open = true));
+      await choose("terminal-preset", "100 × 30");
+      await run(() => document.querySelector("#console-expand").click());
+      await viewport(360);
+      assert.equal(
+        await run(() => document.querySelector("#terminal-unix-command").textContent),
+        "stty rows 30 cols 100"
+      );
+      await run(() => document.querySelector("#console-expand").click());
+      await choose("terminal-preset", "Fit available width");
+      await page.wait(columns + "<45 && " + fitted);
+      assert.equal(await run(() => document.querySelector(".terminal-size").hidden), true);
+      assert.match(
+        await run(() => document.querySelector("#terminal-unix-command").textContent),
+        /^stty rows 24 cols /
+      );
+      const standard = await page.evaluate(columns);
+      assert.equal(
+        await run(() => document.querySelector(".terminal-options .field-hint").textContent),
+        "Currently " + standard + " columns × 24 rows"
+      );
+      await choose("terminal-font", "Small");
+      await page.wait(columns + ">" + standard + " && " + fitted);
+      await choose("terminal-font", "Standard");
+      await page.wait(columns + "===" + standard);
+      await noOverflow();
+      await viewport(1440);
+      await page.wait(columns + ">80 && " + fitted);
+      await run(() => document.querySelector("#console-expand").click());
+      await page.wait(columns + ">120 && " + fitted);
+      await run(() => document.querySelector("#console-expand").click());
+      await page.wait(columns + "<120 && " + fitted);
+      await run(() => (document.querySelector(".terminal-options").open = false));
+      assert.equal(await run(() => window.__serialTest.posts.length), before);
+    }
+  );
   await check("Compose labels and controls line up in Text and Hex", async () => {
     await run(() => document.querySelector("#compose-mode").click());
     for (const width of [360, 1440]) {
@@ -1304,6 +1313,9 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
           deviceScaleFactor: 1.25,
           mobile: false
         });
+        await page.wait(
+          "window.__serialTest.replayTerminal.cols" + (width === 360 ? "<45" : ">80")
+        );
         await run(() => document.querySelector("#serial-terminal textarea").focus());
         await page.wait(
           "Math.abs(document.querySelector('#serial-terminal .xterm').getBoundingClientRect().width-document.querySelector('#serial-terminal .xterm-screen').getBoundingClientRect().width-(document.querySelector('#serial-terminal .xterm-viewport').offsetWidth-document.querySelector('#serial-terminal .xterm-viewport').clientWidth))<2"
@@ -1349,6 +1361,18 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
       });
       await page.wait(`window.__serialTest.posts.slice(${count}).some(p=>p.v?.hex==='67')`);
       await page.screenshot("terminal-bottom-row.png");
+      await run(() => window.__serialTest.replayTerminal.scrollToTop());
+      await viewport(768);
+      await page.wait("window.__serialTest.replayTerminal.cols>45");
+      await viewport(768);
+      assert.equal(
+        await run(() => {
+          const b = window.__serialTest.replayTerminal.buffer.active;
+          return b.viewportY < b.baseY;
+        }),
+        true
+      );
+      await run(() => window.__serialTest.replayTerminal.scrollToBottom());
       await viewport(1440);
     }
   );

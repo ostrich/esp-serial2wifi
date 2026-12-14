@@ -6,7 +6,7 @@ export function createTerminalConsole(api, handlers = {}) {
   const root = el("section");
   root.className = "live-console";
   root.setAttribute("aria-label", "Interactive serial terminal");
-  const sizeLabel = el("span", "", "control-label"),
+  const sizeLabel = el("p", "", "field-hint"),
     format = el("button", "Serial settings", "quiet");
   format.id = "serial-terminal-format";
   const toggle = el("button", "Pause terminal");
@@ -52,54 +52,31 @@ export function createTerminalConsole(api, handlers = {}) {
   const resize = el("button", "Apply terminal size");
   resize.type = "submit";
   geometry.append(resize);
+  const preset = el("select"),
+    font = el("select"),
+    presetLabel = el("label", "Terminal size"),
+    fontLabel = el("label", "Font size");
+  preset.id = "terminal-preset";
+  font.id = "terminal-font";
+  for (const name of ["Fit available width", "80 × 24", "100 × 30", "132 × 43", "Custom"])
+    preset.append(el("option", name));
+  font.append(el("option", "Standard"), el("option", "Small"));
+  presetLabel.append(preset);
+  fontLabel.append(font);
+  preset.disabled = font.disabled = true;
+  geometry.hidden = true;
   options.append(
     summary,
     el(
       "p",
-      "The size applies to this browser. The terminal reports these dimensions when the attached device requests them."
+      "The terminal can reply to device queries. Choose Text or Hex to monitor output without automatic replies."
     ),
-    geometry
+    presetLabel,
+    geometry,
+    sizeLabel,
+    fontLabel
   );
-  const preset = el("select"),
-    small = el("button", "Smaller font", "quiet");
-  preset.setAttribute("aria-label", "Terminal size preset");
-  for (const name of ["Custom", "Fit width", "80 × 24", "100 × 30", "132 × 43"])
-    preset.append(el("option", name));
-  preset.onchange = () => {
-    if (!term || !preset.selectedIndex) return;
-    const [cols, rows] =
-      preset.selectedIndex === 1
-        ? [
-            Math.max(
-              20,
-              Math.min(
-                240,
-                Math.floor(
-                  ((root.parentElement.querySelector("[data-view]").parentElement.clientWidth -
-                    36) *
-                    term.cols) /
-                    host.querySelector(".xterm-screen").clientWidth
-                )
-              )
-            ),
-            term.rows
-          ]
-        : preset.value.split(" × ").map(Number);
-    dimensions[0].value = cols;
-    dimensions[1].value = rows;
-    geometry.requestSubmit();
-  };
-  geometry.oninput = () => (preset.selectedIndex = 0);
-  const presetLabel = el("label", "Size preset");
-  presetLabel.append(preset);
-  options.insertBefore(presetLabel, geometry);
-  small.onclick = () => {
-    if (!term) return;
-    term.options.fontSize = term.options.fontSize === 14 ? 12 : 14;
-    term.element.style.fontSize = term.options.fontSize + "px";
-    small.textContent = term.options.fontSize === 14 ? "Smaller font" : "Standard font";
-  };
-  options.append(small);
+  const automatic = () => preset.selectedIndex === 0;
   const unix = el("details", "", "management-options"),
     command = el("pre", "stty rows 24 cols 80", "serial-guide"),
     copyButton = el("button", "Copy command", "quiet"),
@@ -122,8 +99,11 @@ export function createTerminalConsole(api, handlers = {}) {
   sendHelp.id = "terminal-unix-help";
   sendButton.setAttribute("aria-describedby", sendHelp.id);
   unix.append(
-    el("summary", "Unix shell"),
-    el("p", "Use this command at an empty Unix shell prompt to match the current terminal size."),
+    el("summary", "Unix shell compatibility"),
+    el(
+      "p",
+      "If a Unix shell wraps lines incorrectly, match its size to this terminal. Only send at an empty shell prompt."
+    ),
     command,
     copyActions,
     sendHelp,
@@ -132,7 +112,7 @@ export function createTerminalConsole(api, handlers = {}) {
   );
   options.append(unix);
   const showDimensions = () => {
-    sizeLabel.textContent = term.cols + " columns × " + term.rows + " rows";
+    sizeLabel.textContent = "Currently " + term.cols + " columns × " + term.rows + " rows";
     command.textContent = "stty rows " + term.rows + " cols " + term.cols;
     copyState.hidden = true;
   };
@@ -287,29 +267,59 @@ export function createTerminalConsole(api, handlers = {}) {
     term.element.style.fontSize = term.options.fontSize + "px";
     const screen = host.querySelector(".xterm-screen"),
       viewport = host.querySelector(".xterm-viewport");
-    const size = () => {
-      if (destroyed || !screen || !viewport) return;
-      const width = Math.ceil(
-          screen.getBoundingClientRect().width + viewport.offsetWidth - viewport.clientWidth
-        ),
+    const fit = () => {
+      if (destroyed || !root.clientWidth) return;
+      const pixels = screen.getBoundingClientRect().width;
+      if (!pixels) return;
+      const scrollbar = viewport.offsetWidth - viewport.clientWidth,
         c = getComputedStyle(host),
-        outer = Math.ceil(
-          width +
-            parseFloat(c.paddingLeft) +
-            parseFloat(c.paddingRight) +
-            parseFloat(c.borderLeftWidth) +
-            parseFloat(c.borderRightWidth)
-        );
+        inset =
+          parseFloat(c.paddingLeft) +
+          parseFloat(c.paddingRight) +
+          parseFloat(c.borderLeftWidth) +
+          parseFloat(c.borderRightWidth);
+      if (automatic()) {
+        const cols = Math.floor(((root.clientWidth - inset - scrollbar) * term.cols) / pixels);
+        const fitted = Math.max(20, Math.min(240, cols));
+        if (term.cols !== fitted || term.rows !== 24) {
+          const buffer = term.buffer.active;
+          const following = buffer.viewportY === buffer.baseY;
+          term.resize(fitted, 24);
+          // Reflow can move the viewport off the tail. Preserve deliberate scrollback.
+          if (following)
+            requestAnimationFrame(() => {
+              if (attached && !destroyed) term.scrollToBottom();
+            });
+          return;
+        }
+      }
+      const width = Math.ceil(pixels + scrollbar);
+
       if (term.element.style.width !== width + "px") {
         term.element.style.width = width + "px";
         term.refresh(0, term.rows - 1);
       }
-      root.style.setProperty("--terminal-width", outer + "px");
+      host.style.maxWidth = Math.ceil(width + inset) + "px";
     };
-    sizeObserver = new ResizeObserver(size);
+    sizeObserver = new ResizeObserver(() => requestAnimationFrame(fit));
+    sizeObserver.observe(root);
     sizeObserver.observe(screen);
     sizeObserver.observe(viewport);
-    size();
+    fit();
+    preset.onchange = () => {
+      geometry.hidden = preset.value !== "Custom";
+      if (automatic()) fit();
+      else if (geometry.hidden) term.resize(...preset.value.split(" × ").map(Number));
+      else {
+        dimensions[0].value = term.cols;
+        dimensions[1].value = term.rows;
+      }
+    };
+    font.onchange = () => {
+      term.options.fontSize = font.selectedIndex ? 12 : 14;
+      term.element.style.fontSize = term.options.fontSize + "px";
+    };
+    preset.disabled = font.disabled = false;
     term.parser.registerOscHandler(52, () => true);
     term.parser.registerOscHandler(8, () => true);
     term.attachCustomKeyEventHandler((e) => {
@@ -585,12 +595,7 @@ export function createTerminalConsole(api, handlers = {}) {
   return {
     root,
     format,
-    sizeLabel,
     toggle,
-    fit() {
-      preset.selectedIndex = 1;
-      preset.onchange();
-    },
     options,
     canSend,
     get pending() {

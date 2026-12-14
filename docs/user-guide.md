@@ -188,11 +188,18 @@ device.
   For example, send 41 in Hex to transmit one A with **No ending** selected.
   Use **ASCII column** to show printable characters beside captured hex bytes.
 
-**Expand** gives the console more room. **Fit width** calculates columns for
-the available space. **Terminal options** offers presets and custom sizes. Devices that query
-terminal dimensions receive that size; other devices must be configured separately.
-The optional **Unix shell** controls copy or send an `stty` command. Use them only
-at an empty Unix shell prompt; they are not needed for other serial devices.
+**Expand** gives the console more room. By default, **Fit available width**
+adjusts the number of columns as the window or font size changes and keeps
+24 rows. Resizing sends no serial data.
+
+Open **Terminal options** to see the current dimensions, change the font size
+or choose a fixed terminal size. For **Custom**, enter columns and rows and
+choose **Apply terminal size**. Fixed dimensions stay the same when you expand
+the console or resize the window.
+
+If a Unix shell wraps lines incorrectly, open **Unix shell compatibility**.
+**Copy command** copies the matching `stty` command. **Send to Unix shell**
+transmits it with Enter, so use it only at an empty Unix shell prompt.
 
 For GNU Telnet:
 
