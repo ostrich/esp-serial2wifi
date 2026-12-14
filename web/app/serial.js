@@ -128,7 +128,7 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
   compose.id = "compose-mode";
   modes.setAttribute("role", "group");
   modes.setAttribute("aria-label", "Terminal input");
-  modes.append(direct, compose);
+  modes.append(el("span", "Input", "control-label"), direct, compose);
   const keys = el("div", "", "form-actions mobile-keys");
   for (const [name, value] of Object.entries({
     Esc: "\x1b",
@@ -151,7 +151,7 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
   commandLabel.htmlFor = "serial-command-text";
   const command = el("input");
   command.type = "text";
-  command.setAttribute("aria-label", "Command to send");
+
   command.id = "serial-command-text";
   command.autocomplete = "off";
   command.spellcheck = false;
@@ -184,8 +184,12 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
     sendState = el("p");
   send.type = "submit";
   sendState.setAttribute("role", "status");
-  suffix.setAttribute("aria-label", "Line ending");
-  commandForm.append(commandLabel, format, command, suffixLabel, suffix, send, sendState);
+  const formatLabel = el("label", "Send format");
+  formatLabel.append(format);
+  suffixLabel.append(suffix);
+  const messageField = el("div");
+  messageField.append(commandLabel, command);
+  commandForm.append(formatLabel, messageField, suffixLabel, send, sendState);
   const more = el("details");
   more.append(el("summary", "Device buffer"), clearDevice);
   actions.append(more);
@@ -195,9 +199,13 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
     state,
     trimmed,
     actions,
-    el("p", "Raw capture sends no terminal replies. Up to 1 MiB or 10,000 lines.", "field-hint")
+    el(
+      "p",
+      "Raw capture keeps up to 1 MiB or 10,000 lines. It never replies to terminal queries.",
+      "field-hint"
+    )
   );
-  const ascii = el("button", "ASCII", "quiet");
+  const ascii = el("button", "ASCII column", "quiet");
   ascii.setAttribute("aria-pressed", "false");
   ascii.onclick = () => {
     ascii.setAttribute("aria-pressed", String(ascii.getAttribute("aria-pressed") !== "true"));
@@ -243,7 +251,7 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
     expand.textContent = full ? "Exit expanded" : "Expand";
     capture.scrollIntoView({ block: "start" });
   };
-  views.prepend(identity);
+  views.prepend(identity, el("span", "View", "control-label"));
   views.append(expand, terminal.format, fit);
   capture.className = "console";
   capture.append(views, terminal.root, raw, modes, keys, commandForm);
@@ -275,14 +283,14 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
     try {
       if (!command.value) {
         sendState.textContent =
-          "Up to 256 bytes. ↑/↓ history." +
-          (suffix.value === "none" ? "" : " Send the line ending alone with Enter.");
+          "Up to 256 bytes including the line ending. ↑/↓ recalls earlier commands." +
+          (suffix.value === "none" ? "" : " Enter on a blank line sends only the ending.");
         return;
       }
       const h = commandBody(command.value, suffix.value, inputMode).get("hex");
       sendState.textContent = h.length / 2 + " / 256 bytes · " + h.match(/../g).join(" ");
     } catch (e) {
-      sendState.textContent = command.value ? e.message : "Up to 256 bytes. ↑/↓ history.";
+      sendState.textContent = e.message;
     }
   }
   command.oninput = preview;
@@ -327,7 +335,6 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
   connections.append(
     el("summary", "Telnet and TCP access"),
     endpoints,
-    telnetCommand,
     clients,
     el(
       "p",
@@ -407,21 +414,13 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
   cancel.dataset.cancel = "";
   const formActions = el("div", "", "form-actions");
   formActions.append(save, cancel);
-  form.append(
-    el(
-      "p",
-      "Use the same baud rate and format as the attached device. Changes take effect as soon as you save."
-    ),
-    formActions,
-    uartMessage
-  );
+  form.append(formActions, uartMessage);
   details.append(
-    form,
     el(
       "p",
-      "Match the attached device’s serial format. Terminal display dimensions are under Terminal options.",
-      "field-hint"
-    )
+      "Match the baud rate and framing of the attached device. Saving applies these settings immediately."
+    ),
+    form
   );
   const resetSection = el("section", "", "network-section");
   const reset = el("button", "Reset attached MCU", "quiet");
@@ -430,8 +429,8 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
   const resetState = el("p", "Loading the attached-MCU reset pin…");
   resetState.setAttribute("role", "status");
   resetSection.append(
-    el("h2", "Attached MCU"),
-    el("p", "Reset the attached MCU using its reset pin. ESP Serial2WiFi will keep running."),
+    el("h2", "Reset the attached MCU"),
+    el("p", "Pulses the configured reset pin. The ESP keeps running."),
     reset,
     resetState
   );
@@ -441,7 +440,7 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
     el("h2", "Program attached MCU"),
     el(
       "p",
-      "Built-in browser programmer: ATmega328P with Optiboot and a 512-byte bootloader area. This replaces the attached MCU application; it does not update ESP Serial2WiFi."
+      "The browser programmer replaces the application on an ATmega328P with Optiboot and a 512-byte bootloader area. The ESP firmware stays unchanged."
     )
   );
   const fileLabel = el("label", "Application firmware (Intel HEX)");
@@ -590,12 +589,11 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
       if (config && (config.queued_bytes > 0 || Date.now() - configReadAt > 3000))
         await readConfig(controller.signal);
       state.textContent =
-        "Capture reachable. " +
-        (packet.reason === "gap"
-          ? `Gap reported: ${packet.lost.toLocaleString()} bytes lost from device capture.`
+        packet.reason === "gap"
+          ? packet.lost.toLocaleString() + " bytes are missing from the device capture."
           : follow
-            ? "Following new output."
-            : "Following paused; capture continues.");
+            ? ""
+            : "Capture continues while you review earlier output.";
     } catch (error) {
       if (controller.signal.aborted || destroyed) return;
       failures++;
@@ -622,7 +620,7 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
     if (paused) {
       stop();
       state.textContent =
-        "Capture paused. The device rolling window continues; resuming may show a gap.";
+        "Capture paused. The ESP continues buffering output. Older bytes may be lost before you resume.";
     } else {
       failures = 0;
       tick();
@@ -659,13 +657,15 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
         el(
           "p",
           port === 23
-            ? "Use Telnet or a TCP client to communicate with the attached serial device."
-            : "Use a compatible tool to program an attached microcontroller. Programming mode uses the configured reset and ISP pins."
+            ? "Connect with Telnet or a raw TCP client."
+            : "Programming tools can pulse the configured reset and ISP pins on this port."
         )
       );
+      if (port === 23) endpoints.append(telnetCommand);
     }
     if (config && !config.ports.length)
       endpoints.append(el("p", "No serial TCP listeners are ready."));
+    if (!config?.ports.includes(23)) endpoints.append(telnetCommand);
     telnetCommand.hidden = !deviceAddress || !config?.ports.includes(23);
     telnetCommand.textContent = deviceAddress ? "telnet -8 " + deviceAddress + " 23" : "";
   }
@@ -686,7 +686,7 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
     showConnections();
     clients.textContent =
       v.clients.toLocaleString() +
-      " active TCP clients." +
+      (v.clients === 1 ? " active TCP client." : " active TCP clients.") +
       (v.programming ? " MCU programming is active." : "") +
       (v.queued_bytes ? ` ${v.queued_bytes.toLocaleString()} command bytes queued for UART.` : "") +
       (v.cancelled_bytes

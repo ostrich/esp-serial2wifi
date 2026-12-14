@@ -853,11 +853,35 @@ body:has(.console.expanded)
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   gap: 0.5rem;
-  align-items: center;
+  align-items: end;
 }
-#serial-command label {
-  display: none;
+.control-label {
+  align-self: center;
+  color: var(--muted);
+  margin-inline-end: 0.25rem;
 }
+#serial-command label,
+.terminal-options > label {
+  display: block;
+  font-size: 0.9rem;
+  font-weight: 600;
+  min-width: 0;
+}
+#serial-command > div {
+  min-width: 0;
+}
+#serial-command :is(input, select),
+.terminal-options > label select {
+  display: block;
+  margin-top: 0.35rem;
+  font: 1rem system-ui;
+  min-height: 2.75rem;
+}
+.terminal-options > label {
+  max-width: 18rem;
+  margin-bottom: 1rem;
+}
+
 #serial-command p {
   overflow-wrap: anywhere;
   font: 0.85rem monospace;
@@ -877,8 +901,17 @@ body:has(.console.expanded)
   #serial-command {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  #serial-command > div {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  #serial-command > button {
+    grid-column: 1/-1;
+  }
+  .console .control-label {
+    font-size: 0.875rem;
+  }
 }
-
 .serial-guide {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

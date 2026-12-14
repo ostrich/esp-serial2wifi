@@ -635,7 +635,9 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
         .click();
     });
     await page.wait(
-      "document.querySelector('#serial-capture-state').textContent.includes('Capture reachable')"
+      "window.__serialTest.reads>" +
+        reads +
+        " && [...document.querySelectorAll('#serial-raw-capture button')].find(b=>b.textContent==='Retry capture').hidden"
     );
   });
   await check(

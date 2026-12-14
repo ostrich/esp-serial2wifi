@@ -60,11 +60,11 @@ export function createTerminalConsole(api, handlers = {}) {
   geometry.append(resize);
   options.append(
     summary,
-    geometry,
     el(
       "p",
-      "Changes this browser’s display. Devices that query the terminal size receive the current dimensions."
-    )
+      "The size applies to this browser. The terminal reports these dimensions when the attached device requests them."
+    ),
+    geometry
   );
   const preset = el("select"),
     small = el("button", "Smaller font", "quiet");
@@ -96,7 +96,9 @@ export function createTerminalConsole(api, handlers = {}) {
     geometry.requestSubmit();
   };
   geometry.oninput = () => (preset.selectedIndex = 0);
-  options.insertBefore(preset, geometry);
+  const presetLabel = el("label", "Size preset");
+  presetLabel.append(preset);
+  options.insertBefore(presetLabel, geometry);
   small.onclick = () => {
     if (!term) return;
     term.options.fontSize = term.options.fontSize === 14 ? 12 : 14;
@@ -121,13 +123,13 @@ export function createTerminalConsole(api, handlers = {}) {
   copyActions.append(copyButton, sendButton);
   const sendHelp = el(
     "p",
-    "Send to Unix shell sends this command and presses Enter. Copy command only copies it."
+    "Send to Unix shell runs this command immediately. Copy command leaves it on the clipboard."
   );
   sendHelp.id = "terminal-unix-help";
   sendButton.setAttribute("aria-describedby", sendHelp.id);
   unix.append(
     el("summary", "Unix shell"),
-    el("p", "Use at an empty Unix shell prompt on the attached device."),
+    el("p", "Use this command at an empty Unix shell prompt to match the current terminal size."),
     command,
     copyActions,
     sendHelp,
@@ -608,8 +610,8 @@ export function createTerminalConsole(api, handlers = {}) {
     direct(on) {
       host.inert = !on;
       hint.textContent = on
-        ? "Click to type immediately. Ctrl+] returns to controls."
-        : "Compose below. Send or Enter transmits your draft.";
+        ? "Direct sends each keystroke when the terminal has focus. Ctrl+] returns to the controls."
+        : "Compose lets you edit text or hex bytes before pressing Enter or Send.";
     },
     key(value) {
       if (!host.inert && ready) enqueue(encoder.encode(value));
