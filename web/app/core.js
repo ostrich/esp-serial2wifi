@@ -366,6 +366,10 @@ export class Notice {
 
 // Held only in this page. A file never submits a form.
 export const configurationFile = { sections: {} };
+export function reviewSection(route, key, load = false) {
+  configurationFile.target = { route, key, load };
+  location.hash = "#/" + route;
+}
 const secretField = (field) => field.type === "password" || field.dataset.secret === "true";
 const clone = (values) => ({ ...values });
 const equal = (a, b) =>
@@ -486,6 +490,16 @@ export class DraftForm extends EventTarget {
       ? "Review these changes, then save or discard them."
       : "Already matches saved settings.";
   }
+  reveal(load) {
+    document.getElementById("network-tab-" + this.section)?.click();
+    for (let node = this.form.parentElement; node; node = node.parentElement)
+      if (node.tagName === "DETAILS") node.open = true;
+    if (load) this.importButton.click();
+    this.form
+      .querySelector("input:not([disabled]),select:not([disabled])")
+      ?.focus({ preventScroll: true });
+    this.form.scrollIntoView({ block: "start" });
+  }
   showImport() {
     const values = configurationFile.sections[this.section];
     this.importButton.hidden = !values;
@@ -515,6 +529,13 @@ export class DraftForm extends EventTarget {
     const update = () => {
       this.importButton.disabled = button.disabled =
         loading || !this.baseline || this.busy || this.locked || this.state === "loading";
+      const target = configurationFile.target;
+      if (!button.disabled && target?.key === section) {
+        configurationFile.target = null;
+        requestAnimationFrame(() => {
+          if (!this.destroyed) this.reveal(target.load);
+        });
+      }
     };
     this.addEventListener("state", update);
     update();
@@ -581,7 +602,10 @@ export class DraftForm extends EventTarget {
     for (const button of this.form.querySelectorAll("[type=submit]"))
       button.disabled =
         busy || (!this.dirty && !this.allowCleanSave) || Object.keys(this.errors).length > 0;
-    if (this.cancelButton) this.cancelButton.disabled = busy || !this.dirty;
+    if (this.cancelButton) {
+      this.cancelButton.disabled = busy || !this.dirty;
+      this.cancelButton.hidden = !this.dirty;
+    }
     this.dispatchEvent(new CustomEvent("state", { detail: { state, dirty: this.dirty } }));
   }
   async load() {
@@ -641,6 +665,18 @@ export class DraftForm extends EventTarget {
       this.baseline = this.values();
       this.errors = {};
       this.busy = false;
+      const proposed = configurationFile.sections[this.section];
+      if (
+        proposed &&
+        Object.entries(proposed).every(
+          ([key, value]) => String(value) === String(this.baseline[key])
+        )
+      ) {
+        delete configurationFile.sections[this.section];
+        this.showImport();
+        configurationFile.changes[this.section] = ["Saved and verified."];
+        this.form.dispatchEvent(new Event("importsaved", { bubbles: true }));
+      }
       this.change("saved");
       const description = this.describe(committed);
       if (this.message) this.message.textContent = description;

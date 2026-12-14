@@ -134,7 +134,7 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
         await run(() => document.querySelector("#management-description").dataset.state),
         "clean"
       );
-      await run(() => document.querySelector("#management-description [data-import]").click());
+      await run(() => document.querySelector("#configuration [data-review=description]").click());
       assert.equal(
         await run(() => document.querySelector("#management-description-description").value),
         "<b>New device</b>"
@@ -142,10 +142,9 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
       assert.equal(await run(() => window.__managementTest.posts.length), 0);
       await run(() => {
         document.querySelector("#management-description [data-cancel]").click();
-        location.hash = "#/integrations";
+        document.querySelector("#configuration [data-review=mqtt]").click();
       });
-      await page.wait("document.querySelector('#management-mqtt')?.dataset.state==='clean'");
-      await run(() => document.querySelector("#management-mqtt [data-import]").click());
+      await page.wait("document.querySelector('#management-mqtt')?.dataset.state==='dirty'");
       assert.deepEqual(
         await run(() => {
           const f = document.querySelector("#management-mqtt");
@@ -164,7 +163,7 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
       });
       await page.wait("document.querySelector('#management-description')?.dataset.state==='clean'");
       await run(() => {
-        document.querySelector("#configuration button:last-child").click();
+        document.querySelector("#configuration > button:last-child").click();
         document.querySelector("#configuration").open = false;
       });
       assert.equal(
@@ -414,6 +413,17 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
     await run(() => document.querySelector("#refresh").click());
     await page.wait("!document.querySelector('#refresh').disabled");
     assert.equal(await run(() => document.querySelector("#diagnostics-log").textContent), before);
+    const filtered = await run(() => {
+      const input = document.querySelector("#diagnostics-log-actions input");
+      const log = document.querySelector("#diagnostics-log");
+      input.value = "nonexistent message";
+      input.dispatchEvent(new Event("input"));
+      const empty = log.textContent;
+      input.value = "";
+      input.dispatchEvent(new Event("input"));
+      return [empty, log.textContent];
+    });
+    assert.deepEqual(filtered, ["", before]);
     const data = await page.evaluate(
       `(async()=>{const m=await import('/__test/management.js');return m.redactedDiagnostics(${JSON.stringify(fixtures["/api/v1/status"])},${JSON.stringify(fixtures["/api/v1/capabilities"])});})()`
     );

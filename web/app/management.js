@@ -3,9 +3,11 @@ import {
   serialErrorFields,
   serialErrorSummary,
   uptime,
+  bytes,
+  resets,
   signalText
 } from "./status.js";
-import { ApiError, DraftForm, copy, download, configurationFile } from "./core.js";
+import { ApiError, DraftForm, copy, download, configurationFile, reviewSection } from "./core.js";
 import { CaptureLog, validSerial, validateUART } from "./serial-model.js";
 import {
   draftFrom,
@@ -222,7 +224,7 @@ const destinations = {
   station: "Network · Join a network",
   ap: "Network · Standalone Wi-Fi",
   identity: "Network · Hostname & discovery",
-  uart: "Serial & MCU · Serial settings"
+  uart: "Serial console · Serial settings"
 };
 function sectionName(key) {
   return (
@@ -298,16 +300,53 @@ function configurationTools(api, forms, signal) {
     if (changes) {
       panel.open = true;
       status.textContent =
-        "Differences at file selection are shown below. Choose Load from file in each section you want, then review and save. Enter passwords as needed. Save network changes last.";
-      for (const [key, lines] of Object.entries(changes)) {
+        Object.keys(configurationFile.sections).length +
+        " sections available. Review each draft before saving. Enter passwords as needed. Save network changes last.";
+      const network = (k) => Number(Boolean(networkFields[k]));
+      for (const [key, lines] of Object.entries(changes).sort(
+        ([a], [b]) => network(a) - network(b)
+      )) {
         const group = el("details", "", "management-options");
-        group.append(el("summary", sectionName(key) + " (" + lines.length + ")"));
-        for (const line of lines) group.append(el("p", line));
+        group.append(
+          el(
+            "summary",
+            sectionName(key) +
+              " · " +
+              (typeof lines[0] === "string" ? lines[0] : lines.length + " changed")
+          )
+        );
+        const table = el("table", "", "pin-table"),
+          head = el("tr");
+        for (const title of ["Setting", "Saved", "From file"]) head.append(el("th", title));
+        table.append(head);
+        for (const line of lines)
+          if (Array.isArray(line)) {
+            const row = el("tr");
+            for (const value of line) row.append(el("td", value));
+            table.append(row);
+          }
+        if (table.rows.length > 1) group.append(table);
+        if (configurationFile.sections[key]) {
+          const review = el("button", "Review changes", "quiet");
+          review.dataset.review = key;
+          review.onclick = () => {
+            const local = forms.find((f) => f.section === key);
+            if (local) local.reveal(true);
+            else
+              reviewSection(
+                networkFields[key] ? "network" : key === "uart" ? "serial" : "integrations",
+                key,
+                true
+              );
+          };
+          group.append(review);
+        }
         preview.append(group);
       }
     } else status.textContent = "";
     for (const draft of forms) draft.showImport();
   }
+  document.addEventListener("importsaved", show, { signal });
   show();
   function forget() {
     configurationFile.sections = {};
@@ -370,7 +409,15 @@ function configurationTools(api, forms, signal) {
           )
             throw new Error();
           if (before !== after)
-            lines.push(name + ": " + JSON.stringify(before) + " → " + JSON.stringify(after));
+            lines.push([
+              definitions[key]?.[2].find((f) => f[0] === name)?.[1] ||
+                { ssid: "SSID", bssid: "BSSID", dhcp: "DHCP", mdns: "mDNS", baud: "Baud rate" }[
+                  name
+                ] ||
+                name.replaceAll("_", " "),
+              JSON.stringify(before),
+              JSON.stringify(after)
+            ]);
         }
         if (lines.length) {
           const draft = { ...values, password_action: "keep", password: "" };
@@ -569,7 +616,20 @@ export function mountManagement(container, api, notice, kind = "settings") {
       form.id = "management-" + group;
       form.noValidate = true;
       form.setAttribute("aria-label", title);
-      section.append(el("h2", title), el("p", help));
+      const summary = el("summary", title),
+        detail = el("details", "", "integration-settings"),
+        description = el("span", "", "field-hint");
+      if (integrations) section.append(el("h2", title), description, el("p", help));
+      else {
+        summary.append(description);
+        detail.append(summary, el("p", help));
+        section.append(detail);
+        if (group === "description") {
+          const identity = el("button", "Hostname & discovery · " + c.identity.hostname, "quiet");
+          identity.onclick = () => reviewSection("network", "identity");
+          detail.append(identity);
+        }
+      }
       body.append(section);
       if (group === "pins") {
         const label = el("label", "Board preset — save to apply");
@@ -584,7 +644,7 @@ export function mountManagement(container, api, notice, kind = "settings") {
           option.value = id;
           select.append(option);
         }
-        section.append(label, select);
+        detail.append(label, select);
         select.addEventListener("change", () => {
           const preset = presets.find((p) => p[0] === select.value);
           if (!preset) return;
@@ -597,7 +657,7 @@ export function mountManagement(container, api, notice, kind = "settings") {
           select.value = "";
         });
       }
-      let settings = section,
+      let settings = detail,
         advanced = null,
         auth = null;
       if (integrations) {
@@ -665,31 +725,44 @@ export function mountManagement(container, api, notice, kind = "settings") {
         for (const th of row.children) th.scope = "col";
         head.append(row);
         table.append(caption, head, tbody);
-        section.append(table);
-        const update = () => {
-          tbody.replaceChildren();
-          const swapped = form.elements.swap.checked;
-          for (const [label, value] of [
-            ["UART TX", swapped ? 15 : 1],
-            ["UART RX", swapped ? 13 : 3],
-            ...specs
-              .filter((s) => s[2] === "pin")
-              .map(([key, label]) => [label, Number(form.elements[key].value)])
-          ]) {
-            const tr = el("tr");
-            const notes = {
-              0: "Boot selection: HIGH for normal boot",
-              2: "Boot strap: keep HIGH at boot",
-              15: "Boot strap: keep LOW at boot"
-            };
-            tr.append(
-              el("td", label),
-              el("td", value < 0 ? "Disabled" : "GPIO " + value),
-              el("td", value < 0 ? "Unassigned" : notes[value] || "Confirm board wiring")
-            );
-            tbody.append(tr);
+        form.prepend(table);
+        const rows = [
+          ["tx", "UART TX"],
+          ["rx", "UART RX"],
+          ...specs.filter((s) => s[2] === "pin")
+        ].map(([key, label]) => {
+          const tr = el("tr"),
+            pin = el("td"),
+            note = el("td"),
+            input = form.elements[key];
+          if (input) {
+            input.setAttribute("aria-label", label);
+            pin.append(input.parentElement);
           }
-        };
+          tr.append(el("td", label), pin, note);
+          tbody.append(tr);
+          return () => {
+            const value = input
+              ? Number(input.value)
+              : key === "tx"
+                ? form.elements.swap.checked
+                  ? 15
+                  : 1
+                : form.elements.swap.checked
+                  ? 13
+                  : 3;
+            if (!input) pin.textContent = "GPIO " + value;
+            note.textContent =
+              value < 0
+                ? "Unassigned"
+                : {
+                    0: "Boot selection: HIGH for normal boot",
+                    2: "Boot strap: keep HIGH at boot",
+                    15: "Boot strap: keep LOW at boot"
+                  }[value] || "Confirm board wiring";
+          };
+        });
+        const update = () => rows.forEach((f) => f());
         form.addEventListener("input", update);
         form.addEventListener("change", update);
         form._updatePins = update;
@@ -783,6 +856,31 @@ export function mountManagement(container, api, notice, kind = "settings") {
       });
       forms.push(draft);
       draft.addEventListener("state", () => {
+        const v = draft.baseline;
+        if (v) {
+          description.textContent =
+            " · " +
+            (draft.dirty
+              ? "Unsaved changes"
+              : group === "description"
+                ? v.description || "No description"
+                : group === "pins"
+                  ? v.swap
+                    ? "RX13 / TX15"
+                    : "RX3 / TX1"
+                  : group === "clock"
+                    ? v.sntp_server || "Off"
+                    : group === "syslog"
+                      ? v.syslog_host || "Off"
+                      : !v.enabled
+                        ? "Off"
+                        : group === "mqtt"
+                          ? v.host + ":" + v.port
+                          : group === "reporting"
+                            ? v.topic + " · every minute"
+                            : "On");
+          if (draft.dirty || draft.state === "error") settings.open = true;
+        }
         for (const field of form.querySelectorAll("[aria-invalid=true]")) {
           for (
             let parent = field.parentElement;
@@ -796,6 +894,9 @@ export function mountManagement(container, api, notice, kind = "settings") {
       draft.load();
     }
     if (integrations && c.mqtt) {
+      const broker = el("button", "Review broker settings", "quiet");
+      broker.onclick = () => forms.find((f) => f.section === "mqtt").reveal(false);
+      body.querySelector("#integration-reporting-settings").append(broker);
       const reporting = c.mqtt.reporting;
       const sample = el(
         "p",
@@ -1035,18 +1136,65 @@ function mountDiagnostics(container, api, notice) {
   logHeading.id = "diagnostics-log-heading";
   const logActions = el("div", "", "form-actions management-toolbar");
   logActions.id = "diagnostics-log-actions";
-  logActions.append(pause, copyButton);
+  const search = el("input"),
+    follow = el("button", "Follow", "quiet"),
+    clear = el("button", "Clear view", "quiet");
+  search.type = "search";
+  search.placeholder = "Filter log";
+  search.setAttribute("aria-label", "Filter log");
+  let following = true;
+  function setFollowing(on) {
+    following = on;
+    follow.setAttribute("aria-pressed", String(on));
+    follow.textContent = on ? "Following" : "Jump to latest";
+    if (on) pre.scrollTop = pre.scrollHeight;
+  }
+  function draw() {
+    if (search.value) {
+      log.display = null;
+      pre.textContent = log.text
+        .split("\n")
+        .filter((line) => line.toLowerCase().includes(search.value.toLowerCase()))
+        .join("\n");
+    } else log.render(pre);
+    if (following) pre.scrollTop = pre.scrollHeight;
+    else follow.textContent = "New messages · Jump to latest";
+  }
+  setFollowing(true);
+  pre.onscroll = () => {
+    const tail = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 4;
+    if (tail !== following) setFollowing(tail);
+  };
+  follow.onclick = () => setFollowing(!following);
+  clear.onclick = () => {
+    log.clear();
+    setFollowing(true);
+    draw();
+  };
+  search.oninput = () => {
+    setFollowing(true);
+    draw();
+  };
+  logActions.append(search, pause, follow, clear, copyButton);
+  const system = el("details", "", "management-options"),
+    network = el("details", "", "management-options"),
+    networkInfo = el("dl", "", "details"),
+    overview = el("strong");
+  system.append(el("summary", "System, firmware & features"), fields);
+  network.append(el("summary", "Wi-Fi & serial connection"), networkInfo);
   container.replaceChildren(
     el(
       "p",
       "View device status and recent debug messages. Download diagnostics to save the status details without passwords or log messages."
     ),
-    fields,
-    hint,
+    overview,
     serialState,
-    errorDetails,
+    hint,
     age,
     exportActions,
+    errorDetails,
+    network,
+    system,
     logHeading,
     el("p", "Check the log for passwords or other private details before sharing it."),
     logActions,
@@ -1170,7 +1318,7 @@ function mountDiagnostics(container, api, notice) {
   const logDownload = el("button", "Download visible log", "quiet");
   logDownload.type = "button";
   logDownload.addEventListener("click", () =>
-    download(log.text, "esp-serial2wifi-debug-log.txt", "text/plain;charset=utf-8")
+    download(pre.textContent, "esp-serial2wifi-debug-log.txt", "text/plain;charset=utf-8")
   );
   logActions.append(logDownload);
   async function tick() {
@@ -1184,11 +1332,7 @@ function mountDiagnostics(container, api, notice) {
         retries: 0
       });
       if (destroyed) return;
-      if (log.ingest(packet, { snapshot: true })) {
-        const tail = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 4;
-        log.render(pre);
-        if (tail) pre.scrollTop = pre.scrollHeight;
-      }
+      if (log.ingest(packet, { snapshot: true })) draw();
       const connected =
         "Debug log connected." +
         (log.trimmedBytes ? " Older messages have been removed from this view." : "");
@@ -1236,22 +1380,37 @@ function mountDiagnostics(container, api, notice) {
       serialState.textContent = serialReport.label + ". " + serialReport.detail;
       seenAt = Date.now();
       exportButton.disabled = false;
+      overview.textContent =
+        s.hostname +
+        " · " +
+        s.wifi.state +
+        " · Up " +
+        uptime(s.system.uptime_ms) +
+        " · " +
+        bytes(s.system.heap_free_bytes) +
+        " free";
       fields.replaceChildren();
+      networkInfo.replaceChildren();
       for (const [label, value] of [
         ["Firmware", s.firmware.version],
         ["SDK", s.firmware.sdk],
         ["Slot", s.firmware.slot],
-        ["Reset reason", s.system.reset_reason],
+        ["Reset reason", resets[s.system.reset_reason] || s.system.reset_reason],
         ["Uptime", uptime(s.system.uptime_ms)],
-        ["Uptime (ms)", s.system.uptime_ms],
-        ["Free heap (bytes)", s.system.heap_free_bytes],
+        ["Free heap", bytes(s.system.heap_free_bytes)]
+      ])
+        fields.append(el("dt", label), el("dd", value ?? "Not reported"));
+      for (const [label, value] of [
         ["Wi-Fi state", s.wifi.state],
         ["IP", s.wifi.ip],
         ["MAC", s.wifi.mac],
         ["Station signal", signalText(s.wifi)],
         ["UART", `${s.serial.baud} / ${s.serial.configured_format || "unknown"}`]
       ])
-        fields.append(el("dt", label), el("dd", value === null ? "Not reported" : String(value)));
+        networkInfo.append(
+          el("dt", label),
+          el("dd", value === null ? "Not reported" : String(value))
+        );
       errorDetails.hidden = !serialReport.totals;
       errorFields.replaceChildren();
       if (serialReport.totals) {

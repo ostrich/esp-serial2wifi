@@ -97,7 +97,7 @@ document.addEventListener("keydown", (event) => {
 narrow.addEventListener("change", () => menu(false));
 menu(false);
 
-import { el } from "./core.js";
+import { el, configurationFile } from "./core.js";
 function field(tag, key, className) {
   const node = el(tag, "", className);
   node.dataset.field = key;
@@ -391,6 +391,7 @@ async function route() {
   const generation = ++routeGeneration;
   const current = known.includes(location.hash) ? location.hash.slice(2) : "dashboard";
   if (workflowView && current !== currentRoute && !workflowView.canLeave()) {
+    configurationFile.target = null;
     history.replaceState(null, "", "#/" + currentRoute);
     return false;
   }
@@ -398,6 +399,7 @@ async function route() {
     history.replaceState(null, "", "#/dashboard");
     notice.show("That page isn’t available. Showing the dashboard instead.");
   }
+  if (configurationFile.target?.route !== current) configurationFile.target = null;
   routeLoading = true;
   workflowView?.destroy();
   workflowView = null;
