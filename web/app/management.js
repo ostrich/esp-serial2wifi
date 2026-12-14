@@ -381,6 +381,19 @@ function compareConfiguration(data, saved, wifi) {
       changes[key] = lines;
     }
   }
+  // Saving either Wi-Fi profile activates its mode, even if the other profile already matches.
+  const target = data.wifi;
+  const alternate = target === "ap" ? "station" : "ap";
+  if (target && target === wifi && sections[alternate] && !changes[target]) {
+    const values = data.sections[target];
+    const errors = validateNetwork(target, { ...values, password_action: "keep", password: "" });
+    if (Object.keys(errors).length) {
+      changes[target] = ["Cannot load. Restore this Wi-Fi mode manually after the other save."];
+    } else {
+      sections[target] = values;
+      changes[target] = ["Save last to restore this Wi-Fi mode."];
+    }
+  }
   return { sections, changes };
 }
 function configurationTools(api, forms, signal) {

@@ -49,6 +49,16 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
       }
       const group = path.split("/")[3],
         root = "/api/v1/" + group;
+      if (group === "network" && options.method === "POST") {
+        state.posts.push({ path });
+        return response({}, 405);
+      }
+      if (path === "/api/v1/network" && state.networkMode) {
+        const data = await (await real(url, options)).json();
+        data.saved_mode = state.networkMode;
+        data.mode = state.networkMode === "station" ? "station_ap" : "ap";
+        return response(data);
+      }
       if (!["settings", "integrations"].includes(group)) return real(url, options);
       const config = state[root];
       if (options.method !== "POST") return response(config);
@@ -306,6 +316,44 @@ export async function testManagementBrowser({ page, run, check, viewport, noOver
         await run(() => document.querySelector("#management-description [data-import]").hidden),
         true
       );
+    }
+  );
+  await check(
+    "Import keeps the saved Wi-Fi mode available as the last network action",
+    async () => {
+      const posts = await run(() => window.__managementTest.posts.length);
+      const results = [];
+      try {
+        for (const mode of ["ap", "station", null]) {
+          await page.evaluate(
+            `(${async (mode) => {
+              const data = JSON.parse(await window.exported.text());
+              window.__managementTest.networkMode = mode ?? "ap";
+              if (mode) data.wifi = mode;
+              else delete data.wifi;
+              if (mode === "station") data.sections.ap.hidden = true;
+              else data.sections.station.ssid = "updated-router";
+              window.compareFile(data);
+            }})(${JSON.stringify(mode)})`
+          );
+          const changed = mode === "station" ? "ap" : "station";
+          await page.wait(`!!document.querySelector('#configuration [data-review=${changed}]')`);
+          results.push(
+            await run(() =>
+              [...document.querySelectorAll("#configuration [data-review]")].map(
+                (b) => b.dataset.review
+              )
+            )
+          );
+        }
+        assert.deepEqual(results, [["station", "ap"], ["ap", "station"], ["station"]]);
+        assert.equal(await run(() => window.__managementTest.posts.length), posts);
+      } finally {
+        await run(() => {
+          delete window.__managementTest.networkMode;
+          document.querySelector("#configuration .config-review button").click();
+        });
+      }
     }
   );
   await check("Declining GPIO routing and navigation preserves the editor", async () => {
