@@ -6,21 +6,15 @@ export function createTerminalConsole(api, handlers = {}) {
   const root = el("section");
   root.className = "live-console";
   root.setAttribute("aria-label", "Interactive serial terminal");
-  const toolbar = el("div");
-  toolbar.className = "terminal-toolbar";
-  const heading = el("div");
-  heading.className = "terminal-heading";
-  const title = el("span"),
+  const sizeLabel = el("span", "", "control-label"),
     format = el("button", "Serial settings", "quiet");
   format.id = "serial-terminal-format";
-  heading.append(title);
   const toggle = el("button", "Pause terminal");
   toggle.type = "button";
   toggle.className = "quiet";
   toggle.disabled = true;
   toggle.id = "serial-terminal-toggle";
   toggle.setAttribute("aria-controls", "serial-terminal");
-  toolbar.append(heading, toggle);
   const status = el("p", "Loading terminal…");
   status.id = "serial-terminal-state";
   status.setAttribute("role", "status");
@@ -138,7 +132,7 @@ export function createTerminalConsole(api, handlers = {}) {
   );
   options.append(unix);
   const showDimensions = () => {
-    title.textContent = term.cols + " × " + term.rows;
+    sizeLabel.textContent = term.cols + " columns × " + term.rows + " rows";
     command.textContent = "stty rows " + term.rows + " cols " + term.cols;
     copyState.hidden = true;
   };
@@ -164,7 +158,7 @@ export function createTerminalConsole(api, handlers = {}) {
       term.refresh(0, term.rows - 1);
     }
   });
-  root.append(toolbar, status, host, hint);
+  root.append(status, host, hint);
   let term = null,
     sizeObserver = null,
     controller = null,
@@ -591,6 +585,8 @@ export function createTerminalConsole(api, handlers = {}) {
   return {
     root,
     format,
+    sizeLabel,
+    toggle,
     fit() {
       preset.selectedIndex = 1;
       preset.onchange();

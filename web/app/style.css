@@ -796,13 +796,17 @@ summary:focus-visible,
   color: var(--action-ink);
 }
 @media (min-width: 48.01rem) {
-  #console-expand {
+  #serial-terminal-format {
     margin-inline-start: auto;
-    order: 1;
   }
 }
+#serial-terminal-format {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
 @media (max-width: 48rem) {
-  .console > div:first-child button {
+  .console > div:first-child button,
+  .terminal-toolbar button {
     padding-inline: 0.45rem;
     font-size: 0.9rem;
     min-width: 2.75rem;
@@ -1165,26 +1169,16 @@ button.quiet[aria-pressed="true"] {
   width: 100%;
   max-width: var(--terminal-width, 100%);
 }
-.terminal-toolbar {
+.terminal-toolbar,
+.terminal-toolbar > div {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.terminal-toolbar {
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.65rem 1rem;
-}
-.terminal-heading {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0.35rem 1rem;
-  min-width: 0;
-}
-.terminal-heading h2 {
-  margin: 0;
-}
-#serial-terminal-format {
-  color: var(--muted);
-  font-size: 0.9rem;
+  margin-bottom: 0.6rem;
 }
 #serial-terminal-state {
   margin: 0;

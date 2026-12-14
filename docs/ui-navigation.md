@@ -48,7 +48,9 @@ discard the draft. These routes need no Save action.
 Open `#/serial`, wait for UART settings to load, and let the terminal restore
 recent output before live input becomes available. Entering the screen and
 resizing the browser terminal send no serial commands. Choose **Expand**, then
-**Fit width**. Check the applied dimensions and use **Exit expanded** to return.
+**Fit width**. Check the column and row counts beside **Fit width**.
+**Pause terminal** and **Exit expanded** share the other control group.
+Choose **Exit expanded** to return.
 **Compose** reveals the command field and send format selector. **Direct**
 returns focus to the live terminal. The top **Text** and **Hex** buttons open
 raw capture. Return with **Terminal**. The live stream and interrupted sends

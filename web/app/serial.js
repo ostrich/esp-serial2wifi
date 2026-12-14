@@ -252,13 +252,24 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
     capture.scrollIntoView({ block: "start" });
   };
   views.prepend(identity, el("span", "View", "control-label"));
-  views.append(expand, terminal.format, fit);
+  const terminalBar = el("div", "", "terminal-toolbar"),
+    sizing = el("div"),
+    actionsGroup = el("div");
+  sizing.append(terminal.sizeLabel, fit);
+  actionsGroup.append(terminal.toggle);
+  terminalBar.append(sizing, actionsGroup);
+  views.append(terminal.format);
   capture.className = "console";
-  capture.append(views, terminal.root, raw, modes, keys, commandForm);
+  capture.append(views, terminalBar, terminal.root, raw, modes, keys, commandForm);
   function workspace() {
     for (const b of views.querySelectorAll("[data-view]"))
       b.setAttribute("aria-pressed", String(b.dataset.view === view));
-    fit.hidden = terminal.root.hidden = modes.hidden = terminal.options.hidden = !raw.hidden;
+    (raw.hidden ? actionsGroup : views).append(expand);
+    terminalBar.hidden =
+      terminal.root.hidden =
+      modes.hidden =
+      terminal.options.hidden =
+        !raw.hidden;
     commandForm.hidden = raw.hidden && !composing;
     keys.hidden = !commandForm.hidden;
     compose.setAttribute("aria-pressed", String(composing));

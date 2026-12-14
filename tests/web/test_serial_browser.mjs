@@ -284,7 +284,7 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
     async () => {
       assert.equal(
         await run(() => document.querySelectorAll(".terminal-toolbar button").length),
-        1
+        3
       );
       assert.equal(
         await run(() => document.querySelector("#serial-terminal-toggle").textContent),
@@ -1132,10 +1132,37 @@ export async function testSerialBrowser({ page, run, check, viewport, noOverflow
     const fitted =
       "(()=>{const h=document.querySelector('#serial-terminal');return h.scrollWidth<=h.clientWidth+1})()";
     await page.wait(fitted);
+    assert.equal(
+      await run(() => {
+        const box = (id) => document.getElementById(id).getBoundingClientRect();
+        return (
+          box("console-expand").right === box("serial-terminal-format").right &&
+          box("serial-terminal-toggle").top === box("console-expand").top &&
+          box("terminal-fit").top === box("console-expand").top
+        );
+      }),
+      true
+    );
     await viewport(360);
     await run(() => document.querySelector("#terminal-fit").click());
     await page.wait("Number(document.querySelector('#terminal-columns').value)<45");
     await page.wait(fitted);
+    assert.equal(
+      await run(() => {
+        const fit = document.getElementById("terminal-fit"),
+          label = fit.previousElementSibling;
+        return (
+          label.textContent ===
+            document.getElementById("terminal-columns").value +
+              " columns × " +
+              document.getElementById("terminal-rows").value +
+              " rows" &&
+          label.getBoundingClientRect().top >= fit.getBoundingClientRect().top &&
+          label.getBoundingClientRect().bottom <= fit.getBoundingClientRect().bottom
+        );
+      }),
+      true
+    );
     await noOverflow();
     await viewport(1440);
     await page.evaluate(
