@@ -3,7 +3,7 @@
 Connect a TTL serial device to Wi-Fi with an ESP8266. Use the browser terminal
 or Telnet/TCP, configure the adapter through its web interface, and update 4 MB
 devices over Wi-Fi. The attached device can be a microcontroller, a serial
-console, or any other compatible device; Linux is not required.
+console, or any other compatible device.
 
 - Live terminal with recent-output replay and raw text/hex tools.
 - Configurable UART, GPIO routing, standalone Wi-Fi and router connection.
