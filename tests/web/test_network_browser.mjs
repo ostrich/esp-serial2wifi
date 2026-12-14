@@ -583,7 +583,10 @@ export async function testNetworkBrowser({ page, run, check, viewport, noOverflo
         const f = document.querySelector("#network-ap");
         f.elements.password_action.value = "clear";
         f.elements.password_action.dispatchEvent(new Event("change", { bubbles: true }));
+        const original = window.confirm;
+        window.confirm = () => true;
         f.requestSubmit();
+        window.confirm = original;
       });
       await page.wait("document.querySelector('#network-ap').dataset.state==='saved'", 15000);
       assert.equal(await run(() => window.__networkTest.config.ap.password_configured), false);

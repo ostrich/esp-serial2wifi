@@ -1,5 +1,6 @@
 #include <esp8266.h>
 #include "api.h"
+#include "network.h"
 #include "api_json.h"
 #include "api_request.h"
 #include "cgi.h"
@@ -191,6 +192,8 @@ static void ICACHE_FLASH_ATTR formatStatus(ApiJson *json, const void *data) {
   const ApiSnapshot *s = data;
   apiJsonLiteral(json, "{\"schema\":1,\"hostname\":");
   apiJsonString(json, flashConfig.hostname, sizeof(flashConfig.hostname));
+  apiJsonLiteral(json, ",\"restart_required\":");
+  apiJsonBool(json, networkRestartRequired());
   apiJsonLiteral(json, ",\"description\":");
   apiJsonString(json, flashConfig.sys_descr, sizeof(flashConfig.sys_descr));
   apiJsonLiteral(json, ",\"firmware\":{\"version\":");

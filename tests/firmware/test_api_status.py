@@ -34,6 +34,7 @@ prefix = r"""
 #include <limits.h>
 #include <stdlib.h>
 #include "api.c"
+bool networkRestartRequired(void){return false;}
 #include "api_request.c"
 int httpdGetHeader(HttpdConnData *c,char *name,char *out,int n){(void)c;(void)name;if(n)out[0]=0;return 0;}
 #include "uptime.h"

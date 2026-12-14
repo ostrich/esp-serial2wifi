@@ -1,4 +1,4 @@
-import { DraftForm } from "./core.js";
+import { DraftForm, ApiError } from "./core.js";
 import { deviceRestarted, reportedAddress } from "./status.js";
 import {
   networkPath,
@@ -101,7 +101,14 @@ export function mountNetwork(container, api, notice) {
   function updateTabs() {
     const scan = body.querySelector("[data-scan]");
     if (scan) scan.disabled = changing || !!scanController;
-    for (const button of tabs.values()) button.disabled = changing || forms.some((f) => f.busy);
+    for (const [key, button] of tabs) {
+      button.disabled = changing || forms.some((f) => f.busy);
+      const active = config.mode === key || (key === "station" && config.mode === "station_ap"),
+        dirty = forms.some((f) => f.section === key && f.dirty);
+      button.lastChild.textContent = [active ? "Active" : "", dirty ? "Unsaved" : ""]
+        .filter(Boolean)
+        .join(" · ");
+    }
   }
   function selectMode(mode, focus = false) {
     if (!panels.has(mode) || changing || forms.some((f) => f.busy)) return;
@@ -373,6 +380,13 @@ export function mountNetwork(container, api, notice) {
           error.code = "NETWORK_BUSY";
           throw error;
         }
+        if (
+          kind === "ap" &&
+          values.security === "open" &&
+          config.ap.password_configured &&
+          !confirm("Remove the Wi-Fi password? Anyone nearby could join this access point.")
+        )
+          throw new ApiError("abort");
         message.hidden = true;
         changing = true;
         cancelScan();
@@ -418,10 +432,12 @@ export function mountNetwork(container, api, notice) {
       message,
       notice,
       describeError: (error) =>
-        error.code === "NETWORK_BUSY"
-          ? "Another network change is still running. Your edits are here when it finishes."
-          : transactionState.textContent ||
-            "We couldn’t confirm the change. Your edits are still here.",
+        error.code === "abort"
+          ? "Password removal cancelled. Your edits are still here."
+          : error.code === "NETWORK_BUSY"
+            ? "Another network change is still running. Your edits are here when it finishes."
+            : transactionState.textContent ||
+              "We couldn’t confirm the change. Your edits are still here.",
       describe: () =>
         transaction.state === "connected"
           ? transactionState.textContent
@@ -574,11 +590,18 @@ export function mountNetwork(container, api, notice) {
         output.append(
           el(
             "p",
-            "Networks are sorted by signal strength. The BSSID identifies access points with the same name. " +
+            "Saved network first, then strongest supported signals. Duplicate names show a BSSID. " +
               (response.truncated ? "Showing the strongest 16; enter another SSID manually." : "")
           )
         );
         const list = el("ul", "", "scan-list");
+        const unsupported = (ap) => ["wep", "unsupported"].includes(ap.security);
+        const saved = (ap) =>
+          ap.ssid &&
+          ap.ssid === config.station?.ssid &&
+          (!config.station.bssid || config.station.bssid === ap.bssid);
+        const rank = (ap) => (unsupported(ap) ? 2 : saved(ap) ? 0 : 1);
+        networks.sort((a, b) => rank(a) - rank(b) || b.rssi_dbm - a.rssi_dbm);
         for (const ap of networks) {
           const li = el("li"),
             select = el("button", "", "quiet");
@@ -589,16 +612,31 @@ export function mountNetwork(container, api, notice) {
               "span",
               ap.security.toUpperCase() + " · " + ap.rssi_dbm + " dBm · Channel " + ap.channel
             ),
-            el("small", ap.bssid)
+            el(
+              "small",
+              (saved(ap) ? "Saved · " : "") +
+                (networks.filter((n) => n.ssid === ap.ssid).length > 1 || !ap.ssid
+                  ? ap.bssid
+                  : ap.rssi_dbm >= -60
+                    ? "Strong"
+                    : ap.rssi_dbm >= -75
+                      ? "Fair"
+                      : "Weak")
+            )
           );
-          select.disabled = ["wep", "unsupported"].includes(ap.security);
+          select.disabled = unsupported(ap);
           if (select.disabled) li.append(el("p", "This Wi-Fi security type isn’t supported."));
           select.addEventListener("click", () => {
             const fields = form.elements;
             fields.ssid.value = ap.ssid;
             fields.bssid.value = ap.bssid;
             fields.security.value = ap.security === "open" ? "open" : "protected";
-            fields.password_action.value = ap.security === "open" ? "clear" : "replace";
+            fields.password_action.value =
+              ap.security === "open"
+                ? "clear"
+                : saved(ap) && config.station.password_configured
+                  ? "keep"
+                  : "replace";
             pw.value = "";
             form.dispatchEvent(new Event("input"));
             (ap.ssid ? pw : fields.ssid).focus();
@@ -647,6 +685,7 @@ export function mountNetwork(container, api, notice) {
       if (config[kind]) {
         const button = el("button", label, "quiet");
         button.type = "button";
+        button.append(el("small"));
         button.id = "network-tab-" + kind;
         button.setAttribute("role", "tab");
         button.setAttribute("aria-controls", "network-" + kind + "-panel");

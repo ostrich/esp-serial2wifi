@@ -1028,7 +1028,7 @@ export function mountSerial(container, api, notice, initialStatus, initialCapabi
         programTx.busy
       ) ||
       confirm(
-        "Leave Serial & MCU? You’ll lose unsaved changes. Leaving during programming can leave the MCU partly written."
+        "Leave Serial console? You’ll lose unsaved changes. Leaving during programming can leave the MCU partly written."
       ),
     destroy() {
       destroyed = true;

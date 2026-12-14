@@ -132,6 +132,24 @@ main:focus-visible {
 .skip:focus {
   inset-block-start: 0.5rem;
 }
+#navigation small {
+  color: var(--muted);
+  margin: 0.75rem 0.7rem 0;
+}
+#attention {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.75rem;
+}
+#attention a {
+  color: var(--warning);
+  background: var(--warning-bg);
+}
+.advanced + label {
+  display: block;
+  margin-top: 1rem;
+}
 .topbar {
   display: flex;
   align-items: center;
@@ -400,19 +418,21 @@ input[aria-invalid="true"] {
 @media (max-width: 48rem) {
   .topbar {
     flex-wrap: wrap;
-    gap: 0.65rem;
-    padding: 0.75rem 1rem;
+    gap: 0.25rem 0.5rem;
+    padding: 0.35rem 0.75rem;
   }
   .brand {
+    font-size: 1rem;
     flex-basis: auto;
     margin-inline-end: auto;
   }
   .identity {
-    flex-basis: 100%;
+    flex: 1 0 50%;
     order: 3;
   }
   .status {
     order: 4;
+    justify-content: end;
     flex: 1;
     white-space: normal;
   }
@@ -1058,6 +1078,10 @@ button.quiet[aria-pressed="true"] {
   align-self: stretch;
 }
 
+.network-mode-tabs small:not(:empty) {
+  display: block;
+  font-weight: 400;
+}
 .pin-table {
   width: 100%;
   table-layout: fixed;

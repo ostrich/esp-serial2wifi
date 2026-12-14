@@ -6,6 +6,7 @@ import {
   reportedAddress,
   signalText,
   health,
+  resets,
   uptime,
   bytes,
   count,
@@ -120,7 +121,6 @@ const systemFields = [
   ["Active slot", "slot"],
   ["Flash capacity", "flash"],
   ["Free heap", "heap"],
-  ["Uptime", "uptime"],
   ["Reset reason", "reset"],
   ["Image compatibility", "abi"],
   ["Web interface address", "address"],
@@ -155,7 +155,12 @@ function mount() {
   const firmware = action("Firmware details", "#/firmware");
   firmware.id = "firmware-action";
   quick.append(firmware);
-  summary.append(quick);
+  const up = el("p", "Up ");
+  up.append(field("span", "uptime"));
+  summary.append(up, quick);
+  const alerts = el("div");
+  alerts.id = "attention";
+  summary.append(alerts);
   view.append(summary);
   const section = document.createElement("section");
   section.setAttribute("aria-labelledby", "health-title");
@@ -175,7 +180,10 @@ function mount() {
     card.setAttribute("aria-labelledby", "health-" + id);
     const head = document.createElement("div");
     head.className = "health-heading";
-    const title = el("h3", label);
+    const title = el("h3"),
+      link = el("a", label);
+    link.href = "#/" + ({ wifi: "network", mqtt: "integrations" }[id] || id);
+    title.append(link);
     title.id = "health-" + id;
     const badge = el("span", "Checking", "health-badge");
     badge.dataset.part = "badge";
@@ -194,7 +202,14 @@ function mount() {
   advanced.className = "advanced";
   advanced.append(el("summary", "Advanced system details"));
   details(advanced, systemFields);
-  view.append(advanced);
+  const label = el("label", "Open on startup in this browser "),
+    start = el("select");
+  for (const name of ["Dashboard", "Serial console", "Last page"]) start.append(el("option", name));
+  start.selectedIndex = ["dashboard", "serial", "last"].indexOf(startup);
+  start.onchange = () =>
+    savePreference("startup", ["dashboard", "serial", "last"][start.selectedIndex]);
+  label.append(start);
+  view.append(advanced, label);
 }
 function updateNav() {
   const integrations = $("[data-feature=integrations]"),
@@ -209,16 +224,6 @@ function updateNav() {
     );
   pages.hidden = !capabilities?.features.custom_pages;
 }
-const resets = {
-  power_on: "Power on",
-  hardware_watchdog: "Hardware watchdog",
-  exception: "Exception",
-  software_watchdog: "Software watchdog",
-  software_restart: "Software restart",
-  deep_sleep: "Deep-sleep wake",
-  external_reset: "External reset",
-  unknown: "Unknown"
-};
 function render() {
   updateNav();
   const view = $("#view");
@@ -254,6 +259,21 @@ function render() {
   for (const node of view.querySelectorAll("[data-field]"))
     setText(node, values[node.dataset.field] ?? "Not reported");
   const cards = health(s, capabilities, stale, serialReport || undefined);
+  const alerts = $("#attention"),
+    issues = [];
+  if (s.restart_required)
+    issues.push(["settings", "Restart needed for hostname or discovery changes"]);
+  for (const c of cards)
+    if (
+      ["failed", "degraded"].includes(c.state) ||
+      (c.id === "wifi" && s.wifi.mode === "station_ap")
+    )
+      issues.push([c.id === "wifi" ? "network" : "diagnostics", c.title + " · " + c.label]);
+  if (alerts.dataset.key !== JSON.stringify(issues)) {
+    alerts.dataset.key = JSON.stringify(issues);
+    alerts.replaceChildren(...issues.map(([route, label]) => action(label, "#/" + route)));
+    alerts.hidden = !issues.length;
+  }
   for (const card of view.querySelectorAll("[data-card]")) {
     const model = cards.find((item) => item.id === card.dataset.card);
     card.hidden = !model;
@@ -382,6 +402,7 @@ async function route() {
   workflowView?.destroy();
   workflowView = null;
   currentRoute = current;
+  if (startup === "last") savePreference("last-page", current);
   poll?.stop();
   for (const link of links) {
     if (link.dataset.route === current) {
@@ -491,4 +512,16 @@ document.addEventListener("visibilitychange", () => {
     else loadCapabilities();
   }
 });
+const startup = readPreference("startup", ["dashboard", "serial", "last"], "dashboard");
+const home =
+  "#/" +
+  (startup === "last"
+    ? readPreference(
+        "last-page",
+        Array.from(links, (l) => l.dataset.route),
+        "dashboard"
+      )
+    : startup);
+if (!location.hash && known.includes(home) && home !== "#/dashboard")
+  history.replaceState(null, "", home);
 route();

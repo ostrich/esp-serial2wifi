@@ -381,3 +381,13 @@ export function reportedAddress(wifi, browserHost = "") {
     .filter(Boolean);
   return addresses.find((ip) => ip === browserHost) || addresses[0] || null;
 }
+export const resets = {
+  power_on: "Power on",
+  hardware_watchdog: "Hardware watchdog",
+  exception: "Exception",
+  software_watchdog: "Software watchdog",
+  software_restart: "Software restart",
+  deep_sleep: "Deep-sleep wake",
+  external_reset: "External reset",
+  unknown: "Unknown"
+};

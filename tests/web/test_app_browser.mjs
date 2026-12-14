@@ -130,7 +130,7 @@ try {
       await page.key("Tab");
       assert.equal(await run(() => document.activeElement.textContent), "Network");
       await page.key("Tab");
-      assert.equal(await run(() => document.activeElement.textContent), "Serial & MCU");
+      assert.equal(await run(() => document.activeElement.textContent), "Serial console");
       await page.key("Tab");
       assert.equal(await run(() => document.activeElement.textContent), "Integrations");
       await page.key("Tab");
