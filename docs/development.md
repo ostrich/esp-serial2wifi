@@ -288,9 +288,16 @@ SHA-256 file. The tag
 sets the firmware version. Master CI builds always include the commit ID, even
 when the commit also has a release tag.
 Tags with a suffix, such as `v0.1.1-rc1`, produce prereleases. Failed builds do not
-publish. Versioned releases are not overwritten; the master prerelease is replaced
-after successful master builds. Stable releases remain marked as latest even
-when a newer development prerelease is published.
+publish. Successful master builds refresh the master prerelease and leave the
+latest stable release selected.
+
+If you rerun a tag build or deliberately move a tag, the workflow checks that the
+tag still points to the commit it built. It skips superseded builds. For an
+existing release, it uploads only missing or changed firmware archives and
+checksums. It updates the standard source and build links at the end of the
+notes when the commit changes. Custom notes, titles, unrelated assets and
+release status are preserved. If an upload fails, rerun the failed job to
+restore any missing files.
 
 The workflow uses pinned actions, Python 3.12 and Node.js 22 on x86-64 Ubuntu.
 Only the publication job has repository write access. SDK archives and package

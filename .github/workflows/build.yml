@@ -194,10 +194,7 @@ jobs:
           Built and tested in [GitHub Actions](https://github.com/$GH_REPO/actions/runs/$GITHUB_RUN_ID).
           EOF
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            args=()
-            if [[ "$GITHUB_REF_NAME" == *-* ]]; then args+=(--prerelease --latest=false); else args+=(--latest); fi
-            gh release create "$GITHUB_REF_NAME" "dist/$ARCHIVE" "dist/$ARCHIVE.sha256" \
-              --verify-tag --title "ESP Serial2WiFi $GITHUB_REF_NAME" --notes-file release-notes.md "${args[@]}"
+            python3 tools/build/publish_tag.py
           else
             printf '%s\n\n' 'Automated development build from the latest successful master commit. Downloads are replaced after each successful master build.' > master-notes.md
             cat release-notes.md >> master-notes.md
